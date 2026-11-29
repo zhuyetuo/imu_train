@@ -23,14 +23,19 @@
 <div class="wrap">
 
 <header>
-  <div class="eyebrow">迭代历程 · 每轮训练 / 实验都记一条 · 更新于 2026-11-25</div>
+  <div class="eyebrow">迭代历程 · 每轮训练 / 实验都记一条 · 更新于 2026-11-29</div>
   <h1>来时路：每一轮试了什么、结果怎样</h1>
-  <p class="lead">成功的、失败的都记。卡住的时候回头看：哪类改法有效、哪类总是白费，往往比再想一个新点子更有用。项目从 2026-06-08 开始，到现在约 1270+ 次提交。（更新于 2026-11-25）</p>
+  <p class="lead">成功的、失败的都记。卡住的时候回头看：哪类改法有效、哪类总是白费，往往比再想一个新点子更有用。项目从 2026-06-08 开始，到现在约 1300+ 次提交。（更新于 2026-11-29）</p>
 </header>
 
 <h2 id="milestones">里程碑</h2>
 <div class="key small"><span><i style="background:var(--k-b)"></i>① 行为识别</span><span><i style="background:var(--k-s)"></i>② 皮肤评估</span><span><i style="background:var(--k-p)"></i>平台 / 工程</span><span class="muted">最新在上</span></div>
 <ul class="miles">
+<li class="b"><span class="d">2026-11-29</span><span class="kchip k-b">① 行为</span> <span class="t">3 轴 28 Hz 超轻量端侧 1D-CNN（#74，58.6 KB / 1.67M MACs）达标交付：未见过测试集 <code>11-27-测试集</code>（197 段）窗口 F1 91.6%、事件 72.2%；目标芯片切至 GR5515，纯 C 优化后不开 CMSIS-NN 也可实时跑，已发刘工打包</span></li>
+<li class="b"><span class="d">2026-11-29</span><span class="kchip k-b">① 行为</span> <span class="t">修复端侧评测漏传 <code>device_hz</code> 跳过降采样 Bug + 去掉 <code>tm_post.c</code> 2 秒全局硬切：<code>#73 · board</code> 在未见过测试集从 78.0% 跃升至 91.7%（准确率 92.4%、召回 94.3%），与服务端（91.6%）完全对齐</span></li>
+<li class="b"><span class="d">2026-11-29</span><span class="kchip k-b">① 行为</span> <span class="t">RTX 5090 三轮系统消融：强增强（逐样本平移 + Time-Warp + 通道抖动 + 时间遮罩）+ EMA 合入 <code>train_v2.py</code>（同尺寸 +3.8% F1、影棚 +7.7%、int8 一致率 99.8%）；证伪 Mixup、4 层窄核与双头 9 类辅助</span></li>
+<li class="b"><span class="d">2026-11-27</span><span class="kchip k-b">① 行为</span> <span class="t">RTX 5090 端侧 int8 推理加速 135×（14 个 CNN 逐位一致 <code>max_diff==0</code>）+ 16~30 Hz 频率寻优：28 Hz 胜出（抓挠 F1 比 20 Hz 涨 +2.6%），与硬件实测上限天然对齐</span></li>
+<li class="p"><span class="d">2026-11-27</span><span class="kchip k-p">平台</span> <span class="t">数据基建与 QA 报告闭环：项目页 / 训练池 / 测试池全覆盖 6 步一键批量智能清理（严守未审核不进池红线）；可分享 HTML 测试报告上线视频-波形联动及 GR5515 板端资源/耗时/耗电对比表</span></li>
 <li class="b"><span class="d">2026-11-25</span><span class="kchip k-b">① 行为</span> <span class="t">后处理物理门限两处误杀组合修复：三轴功率谱算 2–10 Hz 节律（根除快抓挠模长二倍频误杀）、高置信豁免节律门限、中大型犬模长上限 3.0 → 8.0 g</span></li>
 <li class="p"><span class="d">2026-11-25</span><span class="kchip k-p">平台</span> <span class="t">模型测试打分与错例排查闭环：严格按本集已跑记录展示、通用误报/漏报自动归因与调优方向、工作台底部识别错误对照与倍速同步</span></li>
 <li class="b"><span class="d">2026-11-23</span><span class="kchip k-b">① 行为</span> <span class="t">事件级指标（同类 + IoU≥0.5 + 一对一）进训练记录：同一模型宽松片段 F1 0.939、事件 F1 0.544；短板定位到 3 秒以内的短抓挠</span></li>
@@ -72,6 +77,8 @@
   <li><b>边界误差对短事件是乘法伤害</b><span>IoU≥0.5 的机制决定：2 秒的段每个边差 0.3 秒就快不达标，10 秒的段差 1 秒仍然过。中位起止误差 0.57 / 0.85 秒对长段够用，对 3 秒以内的段必然掉。看总分之外一定要按段长分层看。</span></li>
   <li><b>物理防呆门限不能只按小型犬和单一标量定</b><span>对加速度模长 √(ax²+ay²+az²) 做 FFT 会把 6–7 Hz 快抓挠整流成 12–14 Hz 二倍频掉出 2–10 Hz；按小型犬经验定的 3.0 g 模长上限又直接拦死了中大型犬 3.1–4.5 g 的剧烈抓挠。物理门限应在三轴原始分量上算、留足体型余量，并给高置信输出留豁免出口（仅保留佩戴 / 陀螺仪在动防呆）。</span></li>
   <li><b>评测工具自己要把错例归因说清楚</b><span>把“后处理拦截 / 置信度不足 / 窗口认错类 / 疑似人工漏标 / 相似动作混淆”自动算出来直接挂在错例表上，影棚-中大型犬重跑完 10 秒内就定位出两处 3.0 g 模长误杀；小型犬 7 条误报里一眼看出 6 条是高置信疑似人工漏标。</span></li>
+  <li><b>端侧和服务端差 10 个点以上，先核对窗口数与采样率</b><span><code>#73</code> 服务端 91.6% 而端侧 78.0%，核对窗口数一眼看出 <code>12,756 vs 7,140</code>（正好 <code>50/28 = 1.79×</code>），根因是未传 <code>device_hz</code> 时端侧服务回退到 <code>model_hz</code> 跳过降采样。再一次验证“先查评测链路，再怀疑模型”。</span></li>
+  <li><b>周期性 IMU 信号忌用 Mixup，Time-Warp + EMA 才是真涨点</b><span>Mixup 混合抓挠与活动波形会破坏 4–8 Hz 节律导致召回掉 6 个点；Time-Warp（0.86x~1.16x）模拟大小犬抓挠频率差异，叠加 EMA 既涨跨场地精度，又把 int8 与浮点一致率推到 99.8%。</span></li>
 </ol>
 
 <h2 id="timeline">时间线</h2>
@@ -83,6 +90,26 @@
 </div>
 <div class="legend">左边色条：<i class="ok"></i>采用<i class="no"></i>没采用<i class="mid"></i>部分 / 默认关闭 / 等数据　　日期颜色：<span class="k-b">行为</span> · <span class="k-s">皮肤</span> · <span class="k-p">平台</span></div>
 <div class="tl" style="margin-top:14px">
+
+<div class="ev ok" data-k="b"><div class="d">2026-11-29 · 行为识别</div><h3>极致瘦身 + 纯 C 引擎提速：58.6 KB 超轻量 #74 在未见过集守住 91.6%</h3>
+<p>目标是在不开 CMSIS-NN 的情况下依然又轻又快又准。两条线同时推进：① 优化 <code>tm_runtime.c</code> 的纯标准 C99 <code>conv1d</code>（将 <code>in_zp</code> 偏置提到输出通道外层、消除内层越界分支 + 4 路展开，0 外部依赖、38 项 golden 逐位一致全过）；② 在 RTX 5090 上对比 4 个超轻量 28 Hz 架构（54~92 KB），<code>L1 [24, 48, 80] k=9</code> 全面胜出，正式提交为平台 <code>#74</code>（<code>v8_3ax_28hz_cnn_58k_4cls</code>）。目标芯片同步切至 <b>GR5515</b>（1MB Flash / 256KB RAM）：纯 C Flash 仅 <b>58.6 KB</b>（较 <code>#73</code> 降 57%）、RAM <b>12.1 KB</b>、单窗 <b>1.67M MACs</b>（降 62%），64 MHz 下纯 C 约 99~136 ms/窗（0.5 s 步长实时）、CMSIS-NN 约 39~60 ms/窗，24h 推理增量电流仅 0.13~0.32 mA。在严格未见过的 <code>11-27-测试集</code>（197 段、6 只犬）实测：窗口级 F1 <b>91.6%</b>、事件级 <b>72.2%</b>（反超 137 KB 的 <code>#73</code> 0.8 个点），端侧包已发刘工打包。</p>
+<span class="in">#74 · 58.6 KB / 1.67M MACs · 11-27 未见过集 91.6% / 事件 72.2% · GR5515 占余量 6.4%</span></div>
+
+<div class="ev ok" data-k="b"><div class="d">2026-11-29 · 行为识别</div><h3>抓出端侧重采样大 Bug：#73 board 从 78.0% 飙至 91.7%</h3>
+<p><code>#73</code>（3 轴 28 Hz，137 KB）导出端侧后，在 <code>11-27-测试集</code> 上服务端 91.6% 而端侧 <code>board</code> 只有 78.0%。对比同一 1 小时样本发现服务端出 7,140 窗、端侧出 12,756 窗（正好 <code>50 / 28 = 1.79×</code>）——根因是 <code>model_eval_service.py</code> 批量跑批未传 <code>device_hz</code>，而 <code>edge_service.py</code> 回退成了 <code>r.model_hz</code>（28 Hz），把 50~200 Hz 原始 CSV 不降采样直接喂进模型；叠加 <code>tm_post.c</code> 之前写死的 <code>2000 ms</code> 抓挠最短时长过滤砍掉了大量 2~3 s 短抓挠。两侧彻底修复（评测传真实 <code>sample_hz</code> + <code>edge_service</code> 兜底 50 Hz + <code>tm_post.c</code> 默认 0 ms 由导出按需覆写）并重跑后，<code>#73 · board</code> 立刻跃升至 <b>准确率 92.4% / 召回 94.3% / F1 91.7%</b>（<code>±3 s</code> 对齐 78.2%，反超服务端 72.9%）。</p>
+<span class="in">label_infra e5b2fb5 · #73 board 78.0% → 91.7% · 182 对 / 10 误 / 5 漏</span></div>
+
+<div class="ev ok" data-k="b"><div class="d">2026-11-29 · 行为识别</div><h3>三轮 RTX 5090 消融：强增强 + EMA 合入主干，证伪 Mixup / 4 层窄核 / 双头辅助</h3>
+<p>围绕 3 轴端侧 1D-CNN 做了三轮严格同口径消融（全量 50.3 万窗）：① <b>胜出并合入 <code>train_v2.py</code></b>：修复旧版 <code>torch.roll</code> 整批共用同一平移量的缺陷，改为逐样本随机平移（±18%）+ 变速扰动 Time-Warp（0.86x~1.16x）+ 逐通道抖动 + 短时间遮罩 + 梯度裁剪 + EMA；20 Hz 同尺寸模型抓挠 F1 从 79.53% → <b>83.35%（+3.82%）</b>，影棚从 62.1% → <b>69.8%（+7.7%）</b>，且 int8 量化一致率从 99.19% 提到 <b>99.80%</b>；同时修复 <code>_qat_finetune</code> 覆写 EMA 权重的问题。② <b>先验偏置校准（待选配）</b>：将 <code>class_scale["抓挠"] ≈ 0.35~0.45</code> 烘焙进 <code>fc.bias</code>（0 额外开销），28 Hz 窗口 F1 升至 <b>84.13%</b>（P 78.1% → 89.9%），2,281 文件连续时间轴 <code>tm_post</code> 寻优把非抓挠区误报从 7.89 压到 <b>2.46 次/小时</b>。</p>
+<span class="in">train_v2.py 升级 · 强增强+EMA 同尺寸 +3.8% · int8 一致率 99.8% · 误报可压至 2.46 次/h</span></div>
+
+<div class="ev no" data-k="b"><div class="d">2026-11-29 · 行为识别</div><h3>负向消融记录：Mixup、4 层窄核（k=5/7）、双头 9 类辅助、难负样本硬加权</h3>
+<p>① <b>Mixup（α=0.2）</b>：在 20 Hz 与 28 Hz 共 5 组实验里均拉低召回 ~6 个点（破坏 4–8 Hz 抓挠周期节律），彻底弃用；② <b>4 层窄核（[32,64,96,128] k=7 / [40,80,128,128] k=5）</b>：不如 3 层宽核 <code>k=9</code> 对单周期节律敏感；③ <b>双头 9 类辅助</b>（<code>loss_4cls + 0.4·loss_9cls</code>）：分散小模型容量去分低质细类，F1 略降 0.3%；④ <b>难负样本 2.5× 加权 / Focal (γ=1.0)</b>：原始 F1 略涨 +0.5~0.8%，但做完偏置校准后反而不如纯 4 类 CE（83.7% vs 84.1%）。</p>
+<span class="in">全部证伪留档 · 后续不再重复试错</span></div>
+
+<div class="ev ok" data-k="p"><div class="d">2026-11-27 · 平台 / 工程</div><h3>RTX 5090 16~30 Hz 频率寻优（28 Hz 胜出）+ 全平台一键批量智能清理 + QA 报告升级</h3>
+<p>① 给 <code>edge-service</code> 接入 RTX 5090 bit-exact int8 GPU 加速（135× 提速，14 模型 <code>max_diff == 0</code>），并在 3 轴 4 类 CNN 上跑完 8 频点扫描（16~30 Hz），实测 <b>28 Hz 最优</b>（抓挠 F1 0.8375 vs 20 Hz 0.8113），刚好与硬件实测上限对齐；② 项目页 / 训练数据池 / 测试数据池上线 6 步一键批量智能清理（去无信号→挖洞→去重→合并）+ 12 核 CSV 零信号扫描与每日 03:00 自动巡检，严守未人工审核片段不入池红线；③ 独立测试集 <code>11-27-测试集</code>（197 段 100% 人工核对）与可分享 HTML 报告上线（视频-IMU 波形-时间轴联动 + GR5515 板端资源/耗时/耗电对比表 + 重跑自动清旧缓存）。</p>
+<span class="in">28 Hz +2.6% F1 · 135× GPU int8 · 6 步一键清理 · QA 分享报告上线</span></div>
 
 <div class="ev ok" data-k="b"><div class="d">2026-11-25 · 行为识别</div><h3>后处理物理门限两处误杀定位与组合修复（快抓挠二倍频 + 中大型犬模长上限）</h3>
 <p>排查影棚-小型犬测试集 #60417 漏报（模型峰值 0.935 / 均值 0.765 的真抓挠被 <code>viterbi_strict</code> 拦掉）：根因是 <code>pool.py</code> 对加速度模长 <code>amag</code> 做 FFT，把 6.5 Hz 快抓挠整流成 12.98 Hz 二倍频掉出 2–10 Hz，<code>arhythm</code> 仅 0.188（&lt; 0.25）被误杀。随后用新上线的自动归因复查影棚-中大型犬（lulu），又立刻抓出 2 条 94%–95% 高置信漏报（09-08 <code>amag 3.165 g</code>、09-17 <code>amag 3.047 g</code>，最高窗 4.54 g），均因撞上当初按小型犬定的 <code>STABLE_AMAG_MAX = 3.0 g</code> 上限。组合修复：① <code>pool.py</code> 改为三轴去均值功率谱之和算 2–10 Hz 节律；② <code>postprocess.py</code> 新增高置信豁免（均值 ≥ 0.85 或峰值 ≥ 0.90 且陀螺仪/掉点/模长通过时豁免节律门限，设备静止仍拦截）；③ <code>config.py</code> 将 <code>STABLE_AMAG_MAX</code> 放宽至 8.0 g（覆盖大犬剧烈抓挠、仍挡 16 g 传感器卡死）。</p>

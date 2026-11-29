@@ -23,7 +23,7 @@
 <div class="wrap">
 
 <header>
-  <div class="eyebrow">还没做 / 做了一半 / 缺数据 · 更新于 2026-11-25</div>
+  <div class="eyebrow">还没做 / 做了一半 / 缺数据 · 更新于 2026-11-29</div>
   <h1>想法清单</h1>
   <p class="lead">先把手上的做完，再回来挑。每条写清楚为什么值得做、到哪一步、要多少时间或什么数据。做完的移到<a href="history.html">来时路</a>。</p>
   <div class="key"><span><i style="background:var(--ok)"></i>进行中 / 有结论</span><span><i style="background:var(--mid)"></i>待做</span><span><i style="background:var(--bad)"></i>缺数据 / 暂停 / 试过没赢</span></div>
@@ -73,9 +73,12 @@
     <div class="item"><b>现场失败样本回放</b><p>影棚现场“一段都判不出”，交叉验证却有 0.961。线上默认加载的还是 8 月老 RF，先确认现场测的是哪一版。</p><span class="cost">半天</span></div>
     <div class="item"><b>影棚 vs 狗场的域偏移</b><p>先查清模型版本、窗口 / 步长是否一致，真是域差异再补难例或分场地校准。</p><span class="cost">数据 + 训练</span></div>
     <div class="item"><b>用已确认的负例重训</b><p>误报主要来自吃、喝、舔、啃；标注员按“现在重点补”一次确认一类，判完一批就重训。</p><span class="cost">等标注</span></div>
-    <div class="item"><b>GR5513 小模型上板</b><p>11-18 正式小模型 train44（6 轴）/ train45（3 轴），64 KB，端侧包已出（停用，由你启用）。剩真板子实测。</p><span class="cost">上板</span></div>
+    <div class="item"><b>GR5515 超轻量 #74（58.6 KB）上板联调</b><p>11-29 正式超轻量 3 轴 28 Hz 模型 <code>#74</code>（58.6 KB / 1.67M MACs，未见过集 91.6%）已发刘工打包；下一步 GR5515 实板测真实耗时、电流功耗与犬只佩戴效果。</p><span class="cost">上板联调</span></div>
   </div>
-  <div class="col mid"><h3>待做<small>12</small></h3>
+  <div class="col mid"><h3>待做<small>15</small></h3>
+    <div class="item"><b>用最新洗干净的数据池重训一版</b><p><code>#73/#74</code> 为与 <code>#72</code> 同口径对比仍用 11-20 导出池；全平台一键智能清理完成后，用最新干净数据池重训 28 Hz 超轻量版。</p><span class="cost">10 分钟</span></div>
+    <div class="item"><b>OOF 自动先验偏置校准（烘焙进 <code>fc.bias</code>）</b><p>11-29 实测把 <code>class_scale["抓挠"]≈0.35~0.45</code> 烘焙进输出偏置，0 端侧开销即可把窗口 Precision 从 78% 提到 90%、非抓挠区误报压到 2.46 次/h，待封装进 <code>train_v2.py</code> 可选项。</p><span class="cost">半天</span></div>
+    <div class="item"><b>补充吠叫（~3 h）与影棚/室内干扰负例</b><p>吠叫及室内/影棚难负例仍偏少；补齐后可把事件级 F1（当前 72.2%）和跨场地影棚精度推上新台阶。</p><span class="cost">采集 + 标注</span></div>
     <div class="item"><b>短抓挠（1.7–3 s）严格版召回提升</b><p>4 s 滑窗下短抓挠易被前后背景稀释，导致 <code>viterbi_strict</code>（0.70 门槛）漏报（影棚小型犬 / 中大型犬剩余漏报均为 1.7–3.0 s、峰值 0.67–0.73）；对比普通稳定版 v2（0.45）或定向扩充短抓挠正样本。</p><span class="cost">数据 + 评估</span></div>
     <div class="item"><b>2 s / 3 s 窗口（下一步）</b><p>&lt;3 s 的段 IoU 过关只有 0.318，是主要缺口；1 s 窗已证明太短。</p><span class="cost">20 分钟 / 版</span></div>
     <div class="item"><b>预测段长度 / 多余段</b><p>7286 个预测里 2553 个不碰任何真值；先量落在哪、多长，再定后处理。</p><span class="cost">小</span></div>
@@ -89,7 +92,8 @@
     <div class="item"><b>伪标签</b><p>高置信片段加进训练，尤其补负样本。</p><span class="cost">中</span></div>
     <div class="item"><b>聚类查标注</b><p>标了抓挠却落在活动簇里的多半标错；也能给主动学习挑数据。</p><span class="cost">小</span></div>
   </div>
-  <div class="col bad"><h3>缺数据 / 暂停 / 试过没赢<small>6</small></h3>
+  <div class="col bad"><h3>缺数据 / 暂停 / 试过没赢<small>7</small></h3>
+    <div class="item"><b>Mixup / 4 层窄核（k=5/7）/ 双头 9 类辅助</b><p>11-29 28 Hz 消融证伪：Mixup 破坏 4–8 Hz 周期节律召回掉 6 个点；4 层窄核不如 3 层 k=9；双头 9 类辅助分散小模型容量，不再排。</p><span class="cost">不回头</span></div>
     <div class="item"><b>甩头 / 抖身补数据</b><p>只有约 170 段，换什么模型都难；规则候选在攒。</p><span class="cost">标注</span></div>
     <div class="item"><b>FilterNet / 大小窗口并行 / 16 s TCN</b><p>11-18 都跑了 5 折，没有一个赢；11-23 复盘确认不再排。</p><span class="cost">不回头</span></div>
     <div class="item"><b>自监督预训练加大规模</b><p>1500 → 6000 个文件抓挠没涨，瓶颈不在数据量。</p><span class="cost">暂停</span></div>

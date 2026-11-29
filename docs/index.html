@@ -23,7 +23,7 @@
 <div class="wrap">
 
 <header>
-  <div class="eyebrow">项目效果总览 · 更新于 2026-11-23</div>
+  <div class="eyebrow">项目效果总览 · 更新于 2026-11-29</div>
   <h1>狗狗戴上项圈，就能知道它的皮肤和毛发怎么样</h1>
   <p class="lead">皮肤问题最早的信号是<strong>抓挠变多</strong>。第一步从项圈 IMU 认出抓挠等行为；第二步把每天的行为和问卷合起来，给出“正常 / 留意 / 建议看兽医”三档。</p>
 </header>
@@ -65,7 +65,7 @@
   <div class="mod ok"><div class="h"><b>静止 / 活动 / 未佩戴</b><span>稳定</span></div><div class="n">0.98<small>未佩戴 F1</small></div><p>动作门，端侧直接用</p></div>
   <div class="mod ok"><div class="h"><b>事件切分与起止</b><span>可用</span></div><div class="n">0.6 s<small>中位起止误差</small></div><p>动作门 + Viterbi + 精准版起止</p></div>
   <div class="mod mid"><div class="h"><b>负例（吃喝嗅舔啃蹭）</b><span>补数据中</span></div><div class="n">51%<small>候选确认率</small></div><p>规则候选 + 负例挖掘模型 + 人工确认</p></div>
-  <div class="mod mid"><div class="h"><b>端侧部署</b><span>能跑，待上板</span></div><div class="n">64 KB<small>GR5513 小模型</small></div><p>int8 与浮点判决一致 99%；大模型 237 KB 只能进 GR5515</p></div>
+  <div class="mod ok"><div class="h"><b>端侧部署（GR5515）</b><span>已交付打包</span></div><div class="n">58.6 KB<small>3 轴 28 Hz 超轻量 #74</small></div><p>未见过测试集 91.6%，纯 C 实时跑（0.13~0.32 mA），已发刘工打包</p></div>
   <div class="mod bad"><div class="h"><b>甩头 / 抖身</b><span>偏弱</span></div><div class="n">0.2<small>F1 左右</small></div><p>只有约 170 段，1–2 秒的动作在长窗里被稀释</p></div>
 </div>
 <div class="grp k-s">② 皮肤评估</div>
