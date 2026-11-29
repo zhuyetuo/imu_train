@@ -31,6 +31,8 @@
 <h2 id="milestones">里程碑</h2>
 <div class="key small"><span><i style="background:var(--k-b)"></i>① 行为识别</span><span><i style="background:var(--k-s)"></i>② 皮肤评估</span><span><i style="background:var(--k-p)"></i>平台 / 工程</span><span class="muted">最新在上</span></div>
 <ul class="miles">
+<li class="b"><span class="d">2026-11-29</span><span class="kchip k-b">① 行为</span> <span class="t">端侧超轻量蒸馏 + QAT 突破：<code>ul_micro_k5_kd</code>（<code>[8,16,24] k=5</code>）权重压至 <b>4.8 KB</b>（整模塞进 GR5515 8 KB Cache）、算力 <b>101K MACs</b>（<code>#76</code> 的 1/5，CMSIS-NN 仅 <b>~2.5~3.5 ms / 8 µA</b>），<code>11-27</code> 实测 <code>board</code> 窗口 F1 <b>90.91%</b> / 事件 <b>66.04%</b>（全面反超 88 KB 的 <code>#78</code> XGBoost）；同时证伪 <code>DS-Conv1D + GAP</code>（丢时间定位致 FP 翻倍）</span></li>
+<li class="p"><span class="d">2026-11-29</span><span class="kchip k-p">平台</span> <span class="t">根治 GR5515 上板“切 CNN 像超频/堵 BLE”问题 + 训练记录可悬停备注上线：<code>pet_behavior.c</code> 唤醒上限从 5 s（连跑 5~10 窗阻塞 120~180 ms）收紧至 <b>1 s（1~2 窗 &lt; 15~30 ms）</b>，CMSIS-NN &amp; <code>tm_runtime.c</code> 全系升 <b>-O3</b>；标注平台训练记录新增可编辑备注 + 鼠标悬停关键参数卡</span></li>
 <li class="b"><span class="d">2026-11-29</span><span class="kchip k-b">① 行为</span> <span class="t">3 轴 28 Hz 超轻量端侧 1D-CNN（#74，58.6 KB / 1.67M MACs）达标交付：未见过测试集 <code>11-27-测试集</code>（197 段）窗口 F1 91.6%、事件 72.2%；目标芯片切至 GR5515，纯 C 优化后不开 CMSIS-NN 也可实时跑，已发刘工打包</span></li>
 <li class="b"><span class="d">2026-11-29</span><span class="kchip k-b">① 行为</span> <span class="t">修复端侧评测漏传 <code>device_hz</code> 跳过降采样 Bug + 去掉 <code>tm_post.c</code> 2 秒全局硬切：<code>#73 · board</code> 在未见过测试集从 78.0% 跃升至 91.7%（准确率 92.4%、召回 94.3%），与服务端（91.6%）完全对齐</span></li>
 <li class="b"><span class="d">2026-11-29</span><span class="kchip k-b">① 行为</span> <span class="t">RTX 5090 三轮系统消融：强增强（逐样本平移 + Time-Warp + 通道抖动 + 时间遮罩）+ EMA 合入 <code>train_v2.py</code>（同尺寸 +3.8% F1、影棚 +7.7%、int8 一致率 99.8%）；证伪 Mixup、4 层窄核与双头 9 类辅助</span></li>
@@ -78,6 +80,8 @@
   <li><b>物理防呆门限不能只按小型犬和单一标量定</b><span>对加速度模长 √(ax²+ay²+az²) 做 FFT 会把 6–7 Hz 快抓挠整流成 12–14 Hz 二倍频掉出 2–10 Hz；按小型犬经验定的 3.0 g 模长上限又直接拦死了中大型犬 3.1–4.5 g 的剧烈抓挠。物理门限应在三轴原始分量上算、留足体型余量，并给高置信输出留豁免出口（仅保留佩戴 / 陀螺仪在动防呆）。</span></li>
   <li><b>评测工具自己要把错例归因说清楚</b><span>把“后处理拦截 / 置信度不足 / 窗口认错类 / 疑似人工漏标 / 相似动作混淆”自动算出来直接挂在错例表上，影棚-中大型犬重跑完 10 秒内就定位出两处 3.0 g 模长误杀；小型犬 7 条误报里一眼看出 6 条是高置信疑似人工漏标。</span></li>
   <li><b>端侧和服务端差 10 个点以上，先核对窗口数与采样率</b><span><code>#73</code> 服务端 91.6% 而端侧 78.0%，核对窗口数一眼看出 <code>12,756 vs 7,140</code>（正好 <code>50/28 = 1.79×</code>），根因是未传 <code>device_hz</code> 时端侧服务回退到 <code>model_hz</code> 跳过降采样。再一次验证“先查评测链路，再怀疑模型”。</span></li>
+  <li><b>极小 1D-CNN 别用 GAP，直接缩通道 + k=5 + 蒸馏最稳</b><span>深度可分离卷积 + 全局平均池化（<code>DS-Conv1D + GAP</code>）虽把权重压到 5.2 KB，但 GAP 把 4 秒窗内的时间位置全平均掉了，误报从 7 涨到 18~20、事件 F1 掉到 61.6%；直接用标准卷积 <code>[8,16,24] k=5</code> + <code>#75</code> 蒸馏 + QAT，权重仅 <b>4.8 KB</b>、101K MACs，<code>11-27</code> 事件 F1 守住 <b>66.04%</b>。</span></li>
+  <li><b>MCU 上板卡顿往往不是算力本身，而是“攒多秒一口气连推”</b><span><code>pet_behavior.c</code> 原先 2.5~5 秒才醒一次，把 FIFO 样本一口气喂完会连续触发 5~10 次 CNN（阻塞 120~180 ms 挤占 BLE）；把唤醒上限压到 1 秒（每次只推 1~2 窗）+ CMSIS-NN <code>-O3</code> 立刻根治。</span></li>
   <li><b>周期性 IMU 信号忌用 Mixup，Time-Warp + EMA 才是真涨点</b><span>Mixup 混合抓挠与活动波形会破坏 4–8 Hz 节律导致召回掉 6 个点；Time-Warp（0.86x~1.16x）模拟大小犬抓挠频率差异，叠加 EMA 既涨跨场地精度，又把 int8 与浮点一致率推到 99.8%。</span></li>
 </ol>
 
@@ -90,6 +94,18 @@
 </div>
 <div class="legend">左边色条：<i class="ok"></i>采用<i class="no"></i>没采用<i class="mid"></i>部分 / 默认关闭 / 等数据　　日期颜色：<span class="k-b">行为</span> · <span class="k-s">皮肤</span> · <span class="k-p">平台</span></div>
 <div class="tl" style="margin-top:14px">
+
+<div class="ev ok" data-k="b"><div class="d">2026-11-29 · 行为识别</div><h3>4.8 KB 全进 8 KB Cache：超轻量蒸馏+QAT（ul_micro / ul_mini）与 GR5515 调度优化</h3>
+<p>针对刘工反馈 <code>#76</code>（18.3 KB / 506K MACs）在 GR5515 上切 CNN 后 CPU 负载高、时间窗口对功耗影响大，从模型与固件两条线彻底打通：① <b>算法侧（蒸馏 + QAT + 算子探索）</b>：以 <code>#75</code>（<code>11-27</code> 窗口 93.79% / 事件 70.20%）为 Teacher，在全量 55.6 万窗上对比 4 组超轻量架构并全部用 <code>arm-none-eabi-gcc -Os/-O3</code> 交叉编译、验证 CMSIS-NN 100% 一致后，在 <code>11-27-测试集</code>（197 段）跑完 <code>board</code> 模式实测：<b><code>ul_micro_k5_kd</code></b>（<code>[8,16,24] k=5</code>）权重仅 <b>4.8 KB</b>（整库 33.9 KB）、<b>101K MACs</b>（<code>#76</code> 的 1/5）、CMSIS-NN 单窗 <b>~2.5~3.5 ms / 8 µA</b>，实测窗口 F1 <b>90.91%</b> / 事件 <b>66.04%</b>（全面反超 88.1 KB 的 <code>#78</code> XGBoost）；<b><code>ul_mini_k5_kd</code></b>（<code>[12,24,32] k=5</code>）权重 <b>8.2 KB</b> / <b>200K MACs</b> / <b>17 µA</b>，窗口 F1 <b>91.80%</b> / 事件 <b>65.58%</b>。同步测了 <code>class_scale=0.45</code> + <code>1.0 s</code> 步长省电档（<code>ul_mini_k5_kd_cal_s1</code> 耗电仅 <b>8.5 µA</b>，窗口精准率飙至 <b>94.9%</b>、仅 4 个误报，但短抓挠漏报偏多）。② <b>固件调度侧（全模型生效）</b>：查出 <code>pet_behavior.c</code> 原先 <code>PB_POLL_SAMPLES=64 / 上限 5 s</code> 导致单次唤醒连跑 5~10 次 CNN 连续阻塞 120~180 ms 挤占 BLE，已收紧至 <b>25 样本 / 上限 1 s</b>（每次 1~2 窗），并将 <code>footprint.py</code> 的 CMSIS-NN 与 <code>tm_runtime.c</code> 全系升至 <b>-O3</b>，已输出 <code>train76 / ul_mini_k5_kd / ul_micro_k5_kd</code> 三套交付包。</p>
+<span class="in">ul_micro 4.8 KB / 101K MACs / 8 µA · 11-27 窗口 90.9% / 事件 66.0% · 1s 唤醒 + CMSIS -O3 全系生效</span></div>
+
+<div class="ev no" data-k="b"><div class="d">2026-11-29 · 行为识别</div><h3>负向消融：深度可分离卷积 + 全局平均池化（DS-Conv1D + GAP）</h3>
+<p>在 <code>algo_tinyml</code> 全链路（<code>tm_runtime.h/c</code>、<code>net.py</code>、<code>export_c.py</code>、<code>gpu_cnn.py</code>、<code>arm-none-eabi-gcc</code>、CMSIS-NN）补齐了 <code>TM_DWCONV1D</code> 与 <code>TM_GAP1D</code> 算子并逐位验通（<code>max_diff==0</code>），但 <code>11-27-测试集</code> 实测两组模型（<code>ul_ds_gap_kd</code> 5.2 KB / 131K MACs；<code>ul_ds_wide_gap_kd</code> 8.6 KB / 235K MACs）窗口 F1 仅 <b>88.1%~89.0%</b>、事件 F1 <b>61.6%~62.0%</b>（误报 18~20 个，远差于同体量的标准小卷积 <code>ul_micro_k5_kd</code>）。根因是 GAP 把 4 秒窗内的时间位置分布全平均掉了，削弱了“短瞬晃动 vs 持续周期抓挠”的判别与边界定位。算子保留在底层备查，端侧主力仍选保留 <code>Flatten</code> 的标准超轻量 CNN。</p>
+<span class="in">证伪 GAP 丢时间定位 · 保留算子实现 · 主力选标准极小 CNN</span></div>
+
+<div class="ev ok" data-k="p"><div class="d">2026-11-29 · 平台 / 工程</div><h3>训练记录备注与鼠标悬停关键信息卡上线（smart-label）</h3>
+<p>随着端侧迭代版本增多，为避免日后忘记每个版本的定位与实测结论，在 <code>smart-label</code> 后端新增 <code>model_versions.note</code> 字段与 <code>PATCH /api/v1/model-versions/{id}/note</code> 接口，前端「模型训练」页「标签 / 备注」列新增<b>鼠标悬停 Tooltip</b>（顶部高亮自定义备注 + 下方自动汇总轴数/采样率/窗长步长/结构/门控/Flash/RAM/MACs/端侧 F1）与行内快捷编辑弹窗，并为 <code>#72~#78</code> 补齐了完整关键备注，已滚动上线。</p>
+<span class="in">smart-label 滚动上线 · 悬停即看核心参数与测试集结论 · #72~#78 已回填备注</span></div>
 
 <div class="ev ok" data-k="b"><div class="d">2026-11-29 · 行为识别</div><h3>极致瘦身 + 纯 C 引擎提速：58.6 KB 超轻量 #74 在未见过集守住 91.6%</h3>
 <p>目标是在不开 CMSIS-NN 的情况下依然又轻又快又准。两条线同时推进：① 优化 <code>tm_runtime.c</code> 的纯标准 C99 <code>conv1d</code>（将 <code>in_zp</code> 偏置提到输出通道外层、消除内层越界分支 + 4 路展开，0 外部依赖、38 项 golden 逐位一致全过）；② 在 RTX 5090 上对比 4 个超轻量 28 Hz 架构（54~92 KB），<code>L1 [24, 48, 80] k=9</code> 全面胜出，正式提交为平台 <code>#74</code>（<code>v8_3ax_28hz_cnn_58k_4cls</code>）。目标芯片同步切至 <b>GR5515</b>（1MB Flash / 256KB RAM）：纯 C Flash 仅 <b>58.6 KB</b>（较 <code>#73</code> 降 57%）、RAM <b>12.1 KB</b>、单窗 <b>1.67M MACs</b>（降 62%），64 MHz 下纯 C 约 99~136 ms/窗（0.5 s 步长实时）、CMSIS-NN 约 39~60 ms/窗，24h 推理增量电流仅 0.13~0.32 mA。在严格未见过的 <code>11-27-测试集</code>（197 段、6 只犬）实测：窗口级 F1 <b>91.6%</b>、事件级 <b>72.2%</b>（反超 137 KB 的 <code>#73</code> 0.8 个点），端侧包已发刘工打包。</p>
