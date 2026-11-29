@@ -65,7 +65,7 @@
   <div class="mod ok"><div class="h"><b>静止 / 活动 / 未佩戴</b><span>稳定</span></div><div class="n">0.98<small>未佩戴 F1</small></div><p>动作门，端侧直接用</p></div>
   <div class="mod ok"><div class="h"><b>事件切分与起止</b><span>可用</span></div><div class="n">0.6 s<small>中位起止误差</small></div><p>动作门 + Viterbi + 精准版起止</p></div>
   <div class="mod mid"><div class="h"><b>负例（吃喝嗅舔啃蹭）</b><span>补数据中</span></div><div class="n">51%<small>候选确认率</small></div><p>规则候选 + 负例挖掘模型 + 人工确认</p></div>
-  <div class="mod ok"><div class="h"><b>端侧部署（GR5515）</b><span>多档交付</span></div><div class="n">4.8~51 KB<small>8 µA 超轻量 ~ #75 标杆</small></div><p>ul_micro 4.8 KB/101K MACs 全进 Cache（8 µA、事件 66.0%）；#76/#75 窗口 93.3%~93.8%；已落 1s 唤醒 + CMSIS -O3</p></div>
+  <div class="mod ok"><div class="h"><b>端侧部署（GR5515）</b><span>双冠突破</span></div><div class="n">4.8 KB<small>#79 二分类专精 · 8 µA</small></div><p>101K MACs 全进 8K Cache，11-27 实测窗口 93.92% / 事件 70.32% 反超 50.9 KB #75；已落 1s 唤醒 + CMSIS -O3</p></div>
   <div class="mod bad"><div class="h"><b>甩头 / 抖身</b><span>偏弱</span></div><div class="n">0.2<small>F1 左右</small></div><p>只有约 170 段，1–2 秒的动作在长窗里被稀释</p></div>
 </div>
 <div class="grp k-s">② 皮肤评估</div>
