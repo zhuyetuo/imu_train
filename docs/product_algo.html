@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>算法 × 产品协同设计 · 皮肤评估全生命周期体验</title>
+<link rel="stylesheet" href="site.css?v=20261124">
+<style>
+.subnav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.subnav a{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;font-size:13px;border:1px solid var(--line);color:var(--muted);text-decoration:none;background:rgba(255,255,255,.02)}
+.subnav a:hover{color:var(--fg);border-color:rgba(255,255,255,.25)}
+.subnav a.on{background:var(--accent, #6366f1);border-color:transparent;color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+<nav class="top">
+  <span class="brand">狗狗皮肤评估</span>
+  <a href="index.html">总览</a>
+  <a href="behavior.html">① 行为识别</a>
+  <a href="skin.html">② 皮肤评估</a>
+  <a href="gnss.html">智能打点</a>
+  <a href="history.html">来时路</a>
+  <a href="landscape.html" class="on">业界进展</a>
+  <a href="market.html">市场与竞品</a>
+  <a href="ideas.html">想法清单</a>
+  <span class="sp"></span>
+  <a href="https://github.com/zhuyetuo/imu_train">代码仓库</a>
+</nav>
+<div class="wrap">
+
+<div class="subnav">
+  <a href="landscape.html">IMU 行为识别总览</a>
+  <a href="scratch_landscape.html">抓挠监测与皮肤评估专题</a>
+  <a href="product_algo.html" class="on">算法 × 产品协同设计（PM 手册）</a>
+</div>
+
+<header>
+  <div class="eyebrow">算法 × 产品协同手册 · 更新于 2026-12-02</div>
+  <h1>皮肤评估全生命周期：保证算法准确前提下的最优产品体验</h1>
+  <p class="lead">写给产品与设计的算法能力说明书：在不牺牲准确率、不乱误报的前提下，如何把「戴得越久算法越懂狗」转化为用户每天可感知的实时反馈与阶段性里程碑解锁，拉高首周转化与长期留存。</p>
+</header>
+
+<h2 id="principles">一、核心原则：算法准确与用户体验怎么兼得</h2>
+<div class="tiles">
+  <div class="tile"><div class="k">实时反馈不干等</div><div class="v"><b>1h / 时段 / 全天</b></div><div class="n">小时看实况、半天看时段、次日出正式 S0/S1/S2 定档</div></div>
+  <div class="tile"><div class="k">异常不等人</div><div class="v"><b>Day 2–3 即报</b></div><div class="n">S2 连续 2 天报、S1 第 3 天报，靠群体先验兜底，绝不等 7 天</div></div>
+  <div class="tile"><div class="k">首周天天有解锁</div><div class="v"><b>Day 1 – 7 每日</b></div><div class="n">第 3 天解初版基线、第 5 天解昼夜诱因、第 7 天锁周节律精准基线</div></div>
+  <div class="tile"><div class="k">长期越戴越聪明</div><div class="v"><b>14 / 30 / 90 / 180天</b></div><div class="n">30 天滚动基线 + 半年跨季对比 + 整年复发预警，最大价值不止半年</div></div>
+</div>
+
+<h2 id="realtime">二、当天怎么出结果：三层出数节奏（告别“等明天”）</h2>
+<p>不同时间长度的数据承载不同确定性：<b>短时间用来给“即时感知和轻提醒”，长时间用来给“正式病级定档”</b>，两者配合既快又不误报：</p>
+<div class="scroll"><table>
+<tr><th>出数层级</th><th>触发 / 更新时机</th><th>App 展示内容</th><th>算法能力边界（红线）</th></tr>
+<tr><td><b>L1 · 小时实况</b></td><td>每同步 1 次即更新（最小 1h）</td><td>「本小时抓挠 X 次 · 共 Y 秒」；若单小时出现<b>密集狂抓</b>（如 ≥5 次且成簇 / 总时长 ≥30 s），出轻提醒「刚刚挠得有点频，建议看一眼」</td><td><b>只报实况与爆发提醒，不直接定 S0/S1/S2</b>（避免狗蹭两下就报皮肤病）</td></tr>
+<tr><td><b>L2 · 时段评估</b></td><td>上午 12:00 / 下午 18:00 / 次日 08:00</td><td>上午 / 下午 / 夜间 3 档舒适度卡片（<code>舒适</code> / <code>偶有抓挠</code> / <code>抓挠偏多</code>）</td><td>按 6–8h 归一化对比<b>同时间段历史</b>；<b>夜间（22:00–06:00）权重最高</b>（实测占模型近 47% 权重）</td></tr>
+<tr><td><b>L3 · 全天正式定档</b></td><td>次日 08:00（结合昨夜）</td><td>官方 <b>S0 / S1 / S2</b> 皮肤评估 + 判档大白话原因 + 完整日报</td><td>需佩戴 <b>≥16h</b> 才算完整绿灯天；<b>4–16h</b> 仅单向预警、不贸然判正常、不污染基线；<b>&lt;4h</b> 跳过</td></tr>
+</table></div>
+
+<h2 id="week1">三、首周 Day 1–7：每天 1 个真实里程碑解锁（高激活、高转化）</h2>
+<p>所有天数均按<b>近 30 天内累计有效天（≥16h）</b>计算，<b>断戴不清零</b>。首周每天解锁 1 项真实可算的算法能力，第 3 天就把核心等待周期砍半：</p>
+<div class="scroll"><table>
+<tr><th>进度</th><th>里程碑名称（产品展示）</th><th>算法真正解锁什么</th><th>对用户的核心价值</th></tr>
+<tr><td><b>Day 1</b><br><span class="muted">戴满 4h 即出</span></td><td><b>首日抓挠实况 &amp; 夜间安睡度</b></td><td>每小时抓挠次数/总秒数、白天 vs 夜间占比；极端高发当天即提示「今日抓挠偏高，持续观察」</td><td><b>零等待</b>：拆箱戴上当天就能看到真实数据，消灭首日空白感</td></tr>
+<tr><td><b>Day 2</b></td><td><b>抓挠模式识别 + S2 极速预警</b></td><td>区分「偶发轻蹭（孤立短挠）」vs「一阵一阵狂抓（成簇 + 单次久抓）」；若连续 2 天重度，<b>Day 2 直接报 S2</b></td><td>病狗不耽误：重度皮肤病第 2 天立刻拦截</td></tr>
+<tr><td><b>Day 3</b><br><span class="tag" style="background:var(--ok);color:#000">转化核心</span></td><td><b>首次正式皮肤定档 + 初版个人基线</b></td><td>3 天平滑抗噪 + 分层贝叶斯收缩（<b>个体权重 ~65%</b> + 群体先验 ~35%），正式给出首个 <b>S0 / S1 / S2</b> 结论与初版个人基线</td><td><b>等待砍半</b>：3 天就给出靠谱皮肤定档（S1 轻度到此全部报出），极大提升首周留存</td></tr>
+<tr><td><b>Day 4</b></td><td><b>同体型犬横向对比</b></td><td>结合体型与群体健康先验分布，输出百分位（如「抓挠低于 78% 同体型犬」）</td><td>帮主人建立直觉参照：“我家狗到底算爱挠还是安静？”</td></tr>
+<tr><td><b>Day 5</b><br><span class="tag" style="background:var(--s1);color:#000">留存核心</span></td><td><b>昼夜节律画像 &amp; 诱因洞察（进阶基线）</b></td><td>满 5 天各时段样本充足（<b>个体权重 ~80%</b>）：拆出<b>白天基线 vs 夜间基线</b>、输出 <b>24h 高发时段热力图</b>、以及 <b>5 天走势斜率</b>（提前发现 S0→S1 悄悄爬坡）</td><td><b>从“给分”升级到“给方案”</b>：夜间多→查窝垫除螨；遛弯后多→擦爪；爬坡→提前护理</td></tr>
+<tr><td><b>Day 6</b></td><td><b>皮肤稳态与抗波动校验</b></td><td>评估近 6 天日间抖动率与偶发异常过滤，识别“偶尔一天高”vs“持续偏高”</td><td>减少主人焦虑，解释为什么单天偶尔挠多不算生病</td></tr>
+<tr><td><b>Day 7</b><br><span class="tag" style="background:var(--accent,#6366f1);color:#fff">毕业建档</span></td><td><b>完整周节律精准基线（含周末）</b></td><td>覆盖完整 <b>工作日 + 周末</b> 节律（周末户外活动/草地接触规律），固化专属双基线并开启首份完整周报</td><td>发放「专属皮肤档案已建档」成就徽章，无缝切入长期守护</td></tr>
+</table></div>
+
+<h2 id="longterm">四、7 天之后怎么设计？长期佩戴里程碑（14 天 → 半年 → 全年）</h2>
+<p>7 天之后<b>不要再天天弹窗打扰</b>，改成按<b>算法真正出现质变的周期节点</b>解锁高价值洞察。回答一个常见疑问：<b>「我们的最大维度窗口是不是半年？」</b>——要拆成两个窗口看：</p>
+<div class="note"><b>两个窗口别混用：</b><br>
+1. <b>日常异常检测窗口 = 最近 30 天滚动</b>（超过 30 天的旧数据自然滑出，防止换季或痊愈后被陈年旧基线锁死）；<br>
+2. <b>长期健康档案与规律挖掘窗口 = 90 天（季度）→ 180 天（半年跨季）→ 365 天（全年同比）</b>。佩戴越久，算法从「发现今天有没有问题」进化到「量化疗效 + 预测换季复发」。</div>
+
+<div class="scroll"><table>
+<tr><th>累计佩戴周期</th><th>里程碑名称</th><th>算法新解锁的能力（佩戴越久越强）</th><th>产品呈现与商业/留存价值</th></tr>
+<tr><td><b>14 天</b><br><span class="muted">双周</span></td><td><b>双周稳态校准 &amp; 护理干预对比</b></td><td>跨越两个完整周，排除单周偶发事件（如洗澡、寄养、换环境）；支持<b>事件前后对比</b>（例如：洗澡/驱虫/换粮前后 7 天抓挠变化 %）</td><td>主人给狗驱虫、换粮、洗药浴后，能用客观数据看到<b>“到底有没有效”</b></td></tr>
+<tr><td><b>30 天</b><br><span class="muted">满月 · 基线成熟</span></td><td><b>月度皮肤健康报告 &amp; 滚动基线成熟</b></td><td>30 天滑动窗口完全填满，个人正常基线方差收敛到最稳；自动识别<b>月度周期规律</b>（如每月驱虫到期前几天抓挠回升）</td><td>解锁「驱虫到期前抓挠抬头提醒」；极具续费/月报分享价值</td></tr>
+<tr><td><b>90 天</b><br><span class="muted">季度</span></td><td><b>季度趋势与复发画像</b></td><td>跨过 1 个完整季节（如梅雨季 / 干燥季），统计本季累计异常天数、单次发作持续时长、治疗恢复速度（几周回落到健康基线）</td><td>生成<b>兽医可直读的季度皮肤病历摘要</b>，去医院看皮肤科直接出示客观曲线</td></tr>
+<tr><td><b>180 天</b><br><span class="muted">半年 · 跨季窗</span></td><td><b>跨季节敏感体质档案（春夏 vs 秋冬）</b></td><td>首次具备<b>两个截然不同季节</b>的对照数据（如高温潮湿 vs 低温干燥），算法自动标注该狗是否属于<b>季节性敏感体质</b>及高发季节</td><td>产品级“护城河”：帮主人明确自家狗是常年过敏还是季节性皮炎</td></tr>
+<tr><td><b>365 天</b><br><span class="muted">全年同比</span></td><td><b>年度皮肤健康年鉴 &amp; 复发提前预警</b></td><td>具备<b>去年同期基准</b>：在去年曾爆发皮肤病/过敏季到来前 1–2 周，结合近期斜率主动提前预防提醒</td><td>从“事后监测”进化到<b>“事前预防”</b>，形成极高切换成本与长期留存</td></tr>
+</table></div>
+
+<h2 id="guardrails">五、给产品经理的 6 条「算法红线 &amp; 避坑清单」</h2>
+<div class="fix">
+  <div><div class="p">红线 1：1 小时数据不能直接定 S1/S2</div><div class="c">狗狗偶尔玩草丛、蹭痒 1 小时抓 4 次很常见，直接报皮肤病会疯狂误报</div><div class="s">小时级只报“抓挠实况 + 密集狂抓轻提醒”；正式 S0/S1/S2 仍由全天 + 3 天平滑输出</div></div>
+  <div><div class="p">红线 2：不能让 S1/S2 的狗等 7 天</div><div class="c">用户买项圈往往就是怀疑狗皮肤有问题，让他干等 7 天会直接退货</div><div class="s">靠群体先验兜底：S2 连续 2 天报、S1 第 3 天初评即报，绝不卡在 7 天基线</div></div>
+  <div><div class="p">红线 3：双基线必须分开，且支持主人确认</div><div class="c">一刀切禁高频进基线会误杀“天生爱挠的健康狗”；全放进基线又会漏报慢性病狗</div><div class="s">「相对健康群体」+「相对个人自身」双线并行；给主人提供「已检查，皮肤正常」一键确认入口，升级为已确认健康个人基线</div></div>
+  <div><div class="p">红线 4：有效天按 ≥16h，不是严格 24h</div><div class="c">充电、洗澡、蓝牙断联导致现实几乎没有严格 24.0h；低于 12h 又容易漏掉夜间高峰</div><div class="s">绿灯 ≥16h 算完整有效天（覆盖白天+夜间）；4–16h 黄灯单向预警、不更新基线；&lt;4h 红灯跳过</div></div>
+  <div><div class="p">红线 5：断戴超过 3 天绝不清零重学</div><div class="c">用户出差或洗澡忘戴几天，若进度清零回 0/7 体验极差</div><div class="s">采用近 30 天滑动累计（凑够 3/5/7 个有效天即依次解锁），超 30 天旧天自然滑出，不惩罚断戴</div></div>
+  <div><div class="p">红线 6：不直接照抄外部论文硬阈值</div><div class="c">Whistle 的 52 s/天是按 FilterNet 口径标定的，直接照搬到我们上游模型会导致 ~71% 健康天误报</div><div class="s">参考 Whistle 的「每日抓挠总秒数」思想，但群体先验锚点必须用我们自己健康犬群的真实分布标定</div></div>
+</div>
+
+<footer>本页为算法与产品对齐的活文档，随线上留存数据与模型迭代持续更新。上游模型与论文详见 <a href="scratch_landscape.html">抓挠监测与皮肤评估专题</a> 与 <a href="skin.html">② 皮肤评估方案</a>。</footer>
+</div>
+<script src="toc.js" defer></script>
+</body>
+</html>
