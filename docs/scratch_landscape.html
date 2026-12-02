@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>业界进展 · 抓挠监测与皮肤评估专题</title>
+<link rel="stylesheet" href="site.css?v=20261124">
+<style>
+.subnav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.subnav a{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;font-size:13px;border:1px solid var(--line);color:var(--muted);text-decoration:none;background:rgba(255,255,255,.02)}
+.subnav a:hover{color:var(--fg);border-color:rgba(255,255,255,.25)}
+.subnav a.on{background:var(--accent, #6366f1);border-color:transparent;color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+<nav class="top">
+  <span class="brand">狗狗皮肤评估</span>
+  <a href="index.html">总览</a>
+  <a href="behavior.html">① 行为识别</a>
+  <a href="skin.html">② 皮肤评估</a>
+  <a href="gnss.html">智能打点</a>
+  <a href="history.html">来时路</a>
+  <a href="landscape.html" class="on">业界进展</a>
+  <a href="market.html">市场与竞品</a>
+  <a href="ideas.html">想法清单</a>
+  <span class="sp"></span>
+  <a href="https://github.com/zhuyetuo/imu_train">代码仓库</a>
+</nav>
+<div class="wrap">
+
+<div class="subnav">
+  <a href="landscape.html">IMU 行为识别总览</a>
+  <a href="scratch_landscape.html" class="on">抓挠监测与皮肤评估专题</a>
+</div>
+
+<header>
+  <div class="eyebrow">抓挠与皮肤评估专题 · 更新于 2026-12-02</div>
+  <h1>犬类抓挠监测：业界论文阈值、基线设计与我们的方案</h1>
+  <p class="lead">项圈测“每天抓几次 / 抓多久”怎么变成靠谱的皮肤健康分级？整理 Whistle、Vetrax 及兽医临床量表的公开研究，并对齐我们的「群体先验 + 个人基线」分层贝叶斯设计。</p>
+</header>
+
+<h2 id="overview">一眼看业界共识</h2>
+<div class="tiles">
+  <div class="tile"><div class="k">核心量化指标</div><div class="v"><b>秒 / 天</b></div><div class="n">Whistle / Vetrax 均以每日抓挠总时长为主，比单纯计次更能区分轻蹭与狂抓</div></div>
+  <div class="tile"><div class="k">正常参考上限</div><div class="v"><b>≤ 52 s/天</b></div><div class="n">Whistle FIT 临床分级（Infrequent），按单次 4–5 秒折合约 10 次/天以内</div></div>
+  <div class="tile"><div class="k">异常预警门槛</div><div class="v"><b>≥ 120 s/天</b></div><div class="n">Whistle Elevated 档（约 2 分钟/天），或 7 天滑动均值向上跳档即提醒</div></div>
+  <div class="tile"><div class="k">完整天佩戴门槛</div><div class="v"><b>≥ 16 h/天</b></div><div class="n">确保同时覆盖白天与夜间抓挠高发段；4–16h 仅单向预警、不更新个人基线</div></div>
+</div>
+
+<h2 id="whistle">Whistle FIT® 官方分档与临床论文阈值</h2>
+<p>玛氏旗下 Whistle / Kinship 依托 <b>Pet Insight Project</b>（数万只佩戴项圈的家养犬 + 兽医病历）在 <i>Frontiers in Veterinary Science</i> 发表了临床回顾研究，用深度学习模型 <b>FilterNet</b> 从 3 轴 50 Hz 加速度计识别抓挠与舔舐，并与兽医常用的 <b>PVAS（瘙痒视觉模拟量表，0–10 分）</b> 对齐，确立了目前业界引用最广的 4 档分级（按 <b>7 天滑动均值</b>）：</p>
+<div class="scroll"><table>
+<tr><th>Whistle 档位</th><th>每日抓挠总时长</th><th>折合次数（按 4–5 s/次估）</th><th>每日舔舐时长（附）</th><th>对应我们的皮肤档位</th></tr>
+<tr><td><b>Infrequent</b>（极少 / 正常）</td><td><b>0 – 52 秒/天</b></td><td>0 – 12 次/天</td><td>0 – 7 分钟/天</td><td><span class="tag" style="background:var(--ok);color:#000">S0 正常</span></td></tr>
+<tr><td><b>Occasional</b>（偶尔 / 关注）</td><td><b>53 – 119 秒/天</b></td><td>12 – 25 次/天</td><td>7 – 19 分钟/天</td><td><span class="tag" style="background:var(--s1);color:#000">S1 轻度</span></td></tr>
+<tr><td><b>Elevated</b>（偏高 / 预警）</td><td><b>120 – 299 秒/天</b></td><td>25 – 60 次/天</td><td>19 – 43 分钟/天</td><td><span class="tag" style="background:var(--s1);color:#000">S1–S2 预警</span></td></tr>
+<tr><td><b>Severe</b>（严重）</td><td><b>&gt; 300 秒/天</b>（&gt; 5 分钟）</td><td>&gt; 60 次/天</td><td>&gt; 43 分钟/天</td><td><span class="tag" style="background:var(--bad);color:#fff">S2 中重度</span></td></tr>
+</table></div>
+<div class="note"><b>预警机制：</b>Whistle App 在狗狗的 7 天滑动均值跨过分级线、或相对上一阶段向上跳档时推送「抓挠异常提醒」，提示主人检查皮肤/耳道或就医；舔舐按“分钟/天”统计，抓挠按“秒/天”统计（因抓挠呈短促高频爆发）。</div>
+
+<h2 id="papers">关键论文与兽医金标准</h2>
+<div class="eras">
+  <div class="era" style="--ec:var(--s1)"><h3>传感器定量验证</h3><ul>
+    <li><span class="y">2018</span><div>Griffies et al. · Vetrax <span class="tag vendor">厂商</span><span><i>BMC Veterinary Research</i>：首次临床对照证明颈部三轴加速度计可区分真实抓挠/甩头与日常运动，抓挠灵敏度 76.9%、特异度 99.73%，与 PVAS 显著相关</span></div></li>
+    <li><span class="y">2020</span><div>FilterNet <span class="tag vendor">厂商</span><span><i>Sensors</i>：多尺度卷积 + 双向 LSTM，整段进、逐点出，后来直接用于 Whistle 商业项圈</span></div></li>
+  </ul></div>
+  <div class="era" style="--ec:var(--s2)"><h3>大规模商业落地</h3><ul>
+    <li><span class="y">2021</span><div>Chambers et al. · Whistle <span class="tag vendor">厂商</span><span><i>Animals</i>：3 轴 50 Hz，每 320 ms 判一次；抓挠灵敏度 0.870 / 特异度 0.997，舔 0.772 / 0.990，蹭 0.729 / 0.996</span></div></li>
+    <li><span class="y">2022–23</span><div>Whistle FIT 数字预警研究 <span class="tag vendor">厂商</span><span><i>Frontiers in Veterinary Science</i>：公开 0–52 / 53–119 / 120–299 / &gt;300 s/天 4 档分级，验证数字提醒能促使主人提前带狗看皮肤科</span></div></li>
+  </ul></div>
+  <div class="era" style="--ec:var(--s4)"><h3>兽医临床金标准</h3><ul>
+    <li><span class="y">PVAS</span><div>瘙痒视觉模拟量表<span>0–10 分主观描述（0=正常，2=偶尔，4=轻度，6=中度影响睡眠，8–10=持续狂抓），常作传感器校准锚点</span></div></li>
+    <li><span class="y">CADESI-04</span><div>犬特应性皮炎皮损评分<span>按耳/爪/腹等部位评红斑、抓痕、脱毛；纯靠照片看不到“痒不痒”，与 IMU 抓挠天然互补</span></div></li>
+  </ul></div>
+</div>
+
+<h2 id="dual">为什么不能只抄固定阈值？「群体先验 + 个人基线」双轨逻辑</h2>
+<div class="fix">
+  <div><div class="p">不能照抄 52 s/天 写死</div><div class="c">Whistle 的 52 s/天是按 FilterNet 的切分口径标定的；我们上游用 #82 端侧 / #83 服务端，起止边界和短抓挠口径不同</div><div class="s">用我们自己狗群学出的分层贝叶斯群体先验 Gamma(a0, b0)，自动贴合上游模型口径</div></div>
+  <div><div class="p">刚戴上就生病的狗（如狗场 S2）</div><div class="c">从第 1 天起抓挠就很高，若拿它前 7 天均值当“个人正常基线”，相对倍率永远 ≈ 1.0×，反而会漏报</div><div class="s">不依赖个人基线：直接由「群体先验 + 绝对频次/总时长/成簇/夜间」在 Day 2–3 极速报警</div></div>
+  <div><div class="p">原本健康的狗（C 端主流）</div><div class="c">每只狗天生体质不同（有的平时 0.2 次/h，有的 0.6 次/h）；等绝对值超 120 s/天再报往往已晚</div><div class="s">近 30 天滑动窗口内累计 7 个有效天（≥16h）解锁个人基线；相对自己突然翻倍即可早预警</div></div>
+  <div><div class="p">蓝牙断联 / 摘项圈 / 换季</div><div class="c">只戴白天 8h 没抓不能贸然判 S0 正常；断戴 3 天就清零重学又会惩罚用户</div><div class="s">三档门控（≥16h 绿灯 / 4–16h 黄灯单向预警 / &lt;4h 红灯跳过）；断戴不清零，30 天滚动自然淘汰老数据</div></div>
+</div>
+
+<h2 id="week1">产品 × 算法协同：首周 Day 1–7 渐进解锁</h2>
+<p>用户最怕戴了项圈却被告知“请干等 7 天”。算法侧每天都能输出真实可解释的特征，支撑 <b>3 天出初评 + 7 天锁个人基线</b> 的打卡体验：</p>
+<div class="flow">
+  <div class="step"><b>Day 1 · 首日画像</b><span>抓挠次数/总秒数、白天 vs 夜间分布；极端高发当天即提醒观察</span></div>
+  <div class="step"><b>Day 2 · S2 极速预警</b><span>区分“偶发轻蹭”与“成簇狂抓”；连续 2 天重度直接报 S2</span></div>
+  <div class="step"><b>Day 3 · 首次初评</b><span>3 天平滑 + 群体先验，正式输出首个 S0 / S1 / S2 定档</span></div>
+  <div class="step"><b>Day 4–6 · 趋势与诱因</b><span>24h 高发时段、同体型横向对比、连续走势斜率（防边缘漏报）</span></div>
+  <div class="step"><b>Day 7 · 个人基线解锁</b><span>固化专属绿灯基线（近 30 天累计满 7 个 ≥16h 天即解锁，后续滚动更新）</span></div>
+</div>
+
+<h2 id="compare">我们 vs 业界方案对比</h2>
+<div class="scroll"><table>
+<tr><th>维度</th><th>Whistle FIT / Vetrax（业界公开）</th><th>我们的皮肤评估 ML 套件（当前）</th></tr>
+<tr><td>上游行为识别</td><td>云端为主（FilterNet 约 34 万参数，3 轴 50 Hz）</td><td><b>端云双轨</b>：服务端 #83 + 端侧 GR5515 板上 <b>64 KB int8 CNN</b>（Flash 续航 8–10 天）</td></tr>
+<tr><td>核心特征维度</td><td>每日抓挠总秒数 + 舔舐分钟数（7 天滑动均值）</td><td><b>12 维抗噪特征</b>：抓挠频次、总秒数、单次平均/最长时长、成簇连抓、夜间占比、3 天平滑、较个人基线倍率、断联桥接连抓天数</td></tr>
+<tr><td>断联 / 残缺数据处理</td><td>通常要求高覆盖或直接按天均值平滑</td><td><b>三档质量门控</b>：绿灯 ≥16h 正常+更新基线；黄灯 4–16h 只预警不判正常、不污染基线；红灯 &lt;4h 跳过</td></tr>
+<tr><td>皮肤分级模型</td><td>固定 4 档阈值（0–52 / 53–119 / 120–299 / &gt;300 s/天）+ 跳档提醒</td><td><b>分层贝叶斯有序回归（BHM-Ord）</b> + <b>零真值负二项计数（BHM-NB）</b> + XGBoost，兼顾个体收缩与防单日抖动</td></tr>
+<tr><td>临床真值验证</td><td>主人 PVAS 问卷 + 兽医病历回顾</td><td><b>16 只真实物理犬 · 490 天兽医照片评级</b>（S0:235 / S1:26 / S2:229），支持点击任意日期直接调取多机位视频核查抓挠真伪</td></tr>
+</table></div>
+
+<details class="more">
+<summary>参考文献</summary>
+<ul class="muted">
+  <li><a href="https://www.frontiersin.org/journals/veterinary-science">Whistle FIT® 数字预警回顾研究：Response of pet owners to Whistle FIT® activity monitor digital alerts of increased pruritic activity in their dogs（Frontiers in Veterinary Science）</a></li>
+  <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8228965/">Chambers et al.：单个项圈加速度计的狗行为深度学习（Whistle，Animals 2021）</a></li>
+  <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6054761/">Griffies et al.：Wearable sensor shown to specifically quantify pruritic behaviors in dogs（Vetrax，BMC Veterinary Research 2018）</a></li>
+  <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7249062/">FilterNet：多对多时序分类网络（Sensors 2020）</a></li>
+  <li><a href="skin.html">内部文档：② 皮肤评估方案与模型设计</a></li>
+</ul>
+</details>
+
+<footer>这一页聚焦「抓挠监测 → 皮肤健康评估」的业界论文、阈值基准与我们的演进；IMU 通用行为模型请见 <a href="landscape.html">IMU 行为识别总览</a>。</footer>
+</div>
+<script src="toc.js" defer></script>
+</body>
+</html>

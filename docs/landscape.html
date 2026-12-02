@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>业界进展与可选模型</title>
 <link rel="stylesheet" href="site.css?v=20261124">
+<style>
+.subnav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.subnav a{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;font-size:13px;border:1px solid var(--line);color:var(--muted);text-decoration:none;background:rgba(255,255,255,.02)}
+.subnav a:hover{color:var(--fg);border-color:rgba(255,255,255,.25)}
+.subnav a.on{background:var(--accent, #6366f1);border-color:transparent;color:#fff;font-weight:600}
+</style>
 </head>
 <body>
 <nav class="top">
@@ -21,6 +27,11 @@
   <a href="https://github.com/zhuyetuo/imu_train">代码仓库</a>
 </nav>
 <div class="wrap">
+
+<div class="subnav">
+  <a href="landscape.html" class="on">IMU 行为识别总览</a>
+  <a href="scratch_landscape.html">抓挠监测与皮肤评估专题 →</a>
+</div>
 
 <header>
   <div class="eyebrow">行业调研 · 更新于 2026-11-23</div>
@@ -123,6 +134,7 @@
 <div class="note">标 <span class="tag vendor">厂商</span> 的数字来自厂商或厂商合作研究，口径未必公开，只作参考。</div>
 
 <h2 id="skin">第二步：皮肤评估业界怎么做</h2>
+<div class="note"><b>已单独开专题页：</b>关于 Whistle FIT 4 档抓挠时长阈值（0–52 / 53–119 / 120–299 / &gt;300 s/天）、Vetrax 临床论文、群体先验 vs 个人基线设计、以及首周 7 天解锁节奏，请直接查看 <a href="scratch_landscape.html"><b>抓挠监测与皮肤评估专题 →</b></a>。</div>
 <div class="cards">
   <div class="card"><h3>项圈抓挠趋势 + 提醒</h3><p><b>Whistle、Vetrax</b> <span class="tag vendor">厂商</span>：每天抓挠 / 舔的时长和次数，比参考值或自己过去高就提醒。和我们的 C 值思路一致；Whistle 的公开参考值我们用来冷启动兜底。</p></div>
   <div class="card"><h3>兽医瘙痒评分（PVAS）</h3><p>主人按 0–10 的描述给“痒的程度”打分。可以加进问卷，当模型 B 的辅助标签。</p></div>
