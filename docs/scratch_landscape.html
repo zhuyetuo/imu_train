@@ -173,45 +173,98 @@
   </div>
 
   <div style="margin-top:18px">
-    <div style="font-size:15px;font-weight:800;color:#fff;margin-bottom:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span>两种情况怎么判 S0 / S1 / S2？（大白话直看）</span>
+    <div style="font-size:15px;font-weight:800;color:#fff;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span>两种情况怎么判 S0 / S1 / S2？（分两张表，区间连续无盲区）</span>
       <span class="cal-pill gray">按 24h 折算每日次数 &amp; 时长</span>
     </div>
 
-    <div class="sc-grid">
-      <div class="sc-card pop">
-        <div class="sc-title">
-          <span>情况 A · 没有自身基线</span>
-          <span class="cal-pill cyan">只用群体基线（约 16 次/天）</span>
-        </div>
-        <div class="sc-who">适用：<b>新狗刚戴前几天</b>，或<b>一戴上就在生病</b>、还没学出健康平时的狗。</div>
-        <div class="sc-rows">
-          <div class="sc-row s0"><span class="cal-pill green">S0 正常</span><span><b>&lt; 38 次/天</b> <span style="color:var(--muted)">（&lt; 1.6 次/h）</span></span></div>
-          <div class="sc-row s1"><span class="cal-pill amber">S1 轻度</span><span><b>38 – 72 次/天</b> 且抓满 <b>≥ 90 秒</b> <span style="color:var(--muted)">（1.6–3.0 次/h）</span></span></div>
-          <div class="sc-row s2"><span class="cal-pill red">S2 重度</span><span><b>≥ 72 次/天</b> 且抓满 <b>≥ 240 秒</b> <span style="color:var(--muted)">（≥ 3.0 次/h）</span></span></div>
-        </div>
-        <div class="sc-ex"><b>举个例子：</b>狗场新来一只病狗，第 1 天就狂抓 <b>80 次、抓了 5 分钟</b> → 根本不用等 7 天，直接超 72 次/天，立刻判 <b>S2</b>！</div>
+    <!-- 表 1：没有个体基线 -->
+    <div style="margin-bottom:14px">
+      <div style="font-size:13px;font-weight:700;color:#5cdbd3;margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>表 1 · 没有个体基线（新狗前 7 天 / 一戴上就在生病的狗）</span>
+        <span class="cal-pill cyan">只用群体基线：约 16 次/天（0.65 次/h）</span>
       </div>
+      <div class="scroll"><table class="cal-tbl">
+        <tr>
+          <th style="width:16%">档位</th>
+          <th style="width:19%">每日总次数（24h）</th>
+          <th style="width:17%">对应每小时频率</th>
+          <th style="width:15%">每日总时长</th>
+          <th style="width:33%">大白话说明</th>
+        </tr>
+        <tr class="row-anchor">
+          <td><span class="cal-pill green">S0 正常</span></td>
+          <td><span class="cal-num" style="color:#95de64">&lt; 19 次/天</span></td>
+          <td><b>&lt; 0.80 次/h</b></td>
+          <td>&lt; 90 秒</td>
+          <td>跟健康狗群体（约 16 次/天）持平，正常</td>
+        </tr>
+        <tr class="row-whistle">
+          <td><span class="cal-pill gray">观察中</span></td>
+          <td><span class="cal-num" style="color:#e5e5e5">19 – 38 次/天</span></td>
+          <td><b>0.80 – 1.60 次/h</b></td>
+          <td>90 – 150 秒</td>
+          <td>略高于群体均值，但还分不清是<b>天生爱挠</b>还是<b>轻度皮肤病</b> → 先观察不乱报警，满 7 天学出个体基线再定档</td>
+        </tr>
+        <tr class="row-s1">
+          <td><span class="cal-pill amber">S1 轻度</span></td>
+          <td><span class="cal-num" style="color:#ffd666">38 – 72 次/天</span></td>
+          <td><b style="color:#ffd666">1.60 – 3.00 次/h</b></td>
+          <td><b style="color:#ffd666">≥ 90 秒</b>（1.5分）</td>
+          <td>已达健康群体 <b>2.5–4.6×</b>，不用等基线，直接轻度提醒</td>
+        </tr>
+        <tr class="row-s2">
+          <td><span class="cal-pill red">S2 重度</span></td>
+          <td><span class="cal-num" style="color:#ff7875">≥ 72 次/天</span></td>
+          <td><b style="color:#ff7875">≥ 3.00 次/h</b></td>
+          <td><b style="color:#ff7875">≥ 240 秒</b>（4.0分）</td>
+          <td>已达健康群体 <b>4.6×+</b>，哪怕第 1 天也直接报重度（防病狗漏报）</td>
+        </tr>
+      </table></div>
+    </div>
 
-      <div class="sc-card self">
-        <div class="sc-title">
-          <span>情况 B · 已有自身基线</span>
-          <span class="cal-pill" style="background:rgba(179,127,235,.22);color:#d3adf7;border:1px solid rgba(179,127,235,.55)">先跟自己比 + 群体兜底</span>
-        </div>
-        <div class="sc-who">适用：<b>戴满 ≥ 7 天</b>，已经摸清这只狗自己平时每天抓几次（自动踢掉前 2 天适应期）。</div>
-        <div class="sc-rows">
-          <div class="sc-row s0"><span class="cal-pill green">S0 正常</span><span>比平时 <b>&lt; 1.5 倍</b> 且 <b>&lt; 19 次/天</b> <span style="color:var(--muted)">（&lt; 0.8 次/h）</span></span></div>
-          <div class="sc-row s1"><span class="cal-pill amber">S1 轻度</span><span>比平时 <b>≥ 1.5 倍</b> 且 <b>≥ 19 次/天</b> <span style="color:var(--muted)">（≥ 0.8 次/h）</span></span></div>
-          <div class="sc-row s2"><span class="cal-pill red">S2 重度</span><span>比平时 <b>≥ 2.2 倍</b> 且 <b>≥ 36 次/天、≥ 150 秒</b> <span style="color:var(--muted)">（≥ 1.5 次/h）</span></span></div>
-        </div>
-        <div class="sc-ex"><b>举个例子：</b>安静狗平时一天只抓 <b>8 次</b>，突然飙到 <b>22 次/天</b>（虽然没到 38 次，但已是自己平时的 <b>2.7 倍</b>！）→ 提前亮 <b>S1</b> 早预警！</div>
+    <!-- 表 2：已有个体基线 -->
+    <div>
+      <div style="font-size:13px;font-weight:700;color:#d3adf7;margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>表 2 · 已有个体基线（戴满 ≥ 7 天，已摸清这只狗平时每天抓几次）</span>
+        <span class="cal-pill" style="background:rgba(179,127,235,.22);color:#d3adf7;border:1px solid rgba(179,127,235,.55)">先跟自己比 + 群体兜底</span>
       </div>
+      <div class="scroll"><table class="cal-tbl">
+        <tr>
+          <th style="width:14%">档位</th>
+          <th style="width:17%">跟自己平时比</th>
+          <th style="width:23%">每日次数 / 每小时频率</th>
+          <th style="width:15%">每日总时长</th>
+          <th style="width:31%">真实例子（一眼看懂）</th>
+        </tr>
+        <tr class="row-anchor">
+          <td><span class="cal-pill green">S0 正常</span></td>
+          <td><b style="color:#95de64">&lt; 1.5 倍</b></td>
+          <td>在自身平时水平内<br><span style="font-size:11px;color:var(--muted)">（且未触碰表 1 绝对预警线）</span></td>
+          <td>—</td>
+          <td>天生爱挠的健康狗：平时 28 次/天，今天 30 次（1.07倍）→ <b>稳判 S0，不误报</b></td>
+        </tr>
+        <tr class="row-s1">
+          <td><span class="cal-pill amber">S1 轻度</span></td>
+          <td><b style="color:#ffd666">1.5 – 2.2 倍</b></td>
+          <td><span class="cal-num" style="color:#ffd666">≥ 19 次/天</span>（<b>≥ 0.80 次/h</b>）<br><span style="font-size:11px;color:var(--muted)">或直接触发绝对线 38–72 次/天</span></td>
+          <td>绝对线需 ≥ 90 秒</td>
+          <td>安静狗平时 8 次/天，今天飙到 <b>22 次/天</b>（0.92/h，平时的 <b>2.7倍</b>）→ <b>提前亮 S1 早预警</b></td>
+        </tr>
+        <tr class="row-s2">
+          <td><span class="cal-pill red">S2 重度</span></td>
+          <td><b style="color:#ff7875">≥ 2.2 倍</b></td>
+          <td><span class="cal-num" style="color:#ff7875">≥ 36 次/天</span>（<b>≥ 1.50 次/h</b>）<br><span style="font-size:11px;color:var(--muted)">或直接触发绝对线 ≥ 72 次/天</span></td>
+          <td>相对 <b style="color:#ff7875">≥ 150 秒</b><br>绝对 <b style="color:#ff7875">≥ 240 秒</b></td>
+          <td>平时 12 次/天，突然连抓 <b>40 次/天、抓了 3 分钟</b>（平时的 <b>3.3倍</b>）→ <b>直接报 S2</b></td>
+        </tr>
+      </table></div>
     </div>
 
     <div class="cal-formula" style="margin-top:12px">
       <b>两句大白话补充：</b><br>
       ① <b>为啥底层要算 <code>次/h</code>？</b> 戴满 24h 抓 18 次正常，只戴 6h 就抓 18 次等于一天 <b>72 次</b>在狂抓 → 底层先除以佩戴小时防断联，再 × 24 换成“每天几次”更好懂。<br>
-      ② <b>线上 ML 模型还会加看什么？</b> 除了上面两把尺子，还会看 <b>半夜抓得多不多、是不是一阵一阵连着抓、连着几天偏高</b> —— 半夜狂抓会升档，白天偶尔轻蹭不乱报。
+      ② <b>线上 ML 模型还会加看什么？</b> 除了上面两张表的尺子，还会看 <b>半夜抓得多不多、是不是一阵一阵连着抓、连着几天偏高</b> —— 半夜狂抓会升档，白天偶尔轻蹭不乱报。
     </div>
   </div>
 </div>
