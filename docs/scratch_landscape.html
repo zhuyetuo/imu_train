@@ -148,6 +148,47 @@
     <code>每日总秒数 ≈ 每日次数 × 单次平均时长</code>（<code>15.6 × 6.5 s ≈ 101 秒/天</code>）<br>
     <span style="color:rgba(255,255,255,.76)"><b>结论：</b>① Whistle App 在 7 天滑动均值跨线或向上跳档时推送提醒（舔舐按分钟/天、抓挠按秒/天）；② 我司 <b>S0 &lt; S1 &lt; S2</b> 单调顺序与 Whistle 完全一致，但若硬套 Whistle 的 <code>52 秒/天（0.50 次/h）</code>，我司正常健康犬约一半以上天数会被误报偏高，因此采用<b>「Whistle 临床分级思路 + 我司健康犬群实测中位数 0.65 次/h」</b>作为群体基线。</span>
   </div>
+
+  <div style="margin-top:18px">
+    <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span>S0 / S1 / S2 明确切档阈值（以群体基线 0.65 次/h 为 1.0× 标尺）</span>
+      <span class="cal-pill gray">规则兜底边界 · 对齐线上代码</span>
+    </div>
+    <div class="scroll"><table class="cal-tbl">
+      <tr>
+        <th style="width:14%">档位</th>
+        <th style="width:24%">绝对频率阈值（次/h）</th>
+        <th style="width:18%">相对群体基线（÷0.65）</th>
+        <th style="width:18%">相对自身基线</th>
+        <th style="width:26%">每日时长门槛 &amp; 判定逻辑</th>
+      </tr>
+      <tr class="row-anchor">
+        <td><span class="cal-pill green">S0 正常</span></td>
+        <td><span class="cal-num" style="color:#95de64">&lt; 0.80 次/h</span><br><span style="font-size:11px;color:var(--muted)">实测中位数 0.65 次/h</span></td>
+        <td><b style="color:#5cdbd3">&lt; 1.2×</b></td>
+        <td><b>&lt; 1.5×</b></td>
+        <td>&lt; 90 秒/天；频率低且跟平时差不多</td>
+      </tr>
+      <tr class="row-s1">
+        <td><span class="cal-pill amber">S1 轻度</span></td>
+        <td><span class="cal-num" style="color:#ffd666">0.80 – 1.50 次/h</span>（相对变多）<br>或 <b>1.60 – 3.00 次/h</b>（绝对偏高）</td>
+        <td><b style="color:#ffd666">1.2× – 2.3×</b><br>或 2.5× – 4.6×</td>
+        <td><b style="color:#ffd666">≥ 1.5×</b><br><span style="font-size:11px;color:var(--muted)">需同时 ≥ 0.80 次/h</span></td>
+        <td>绝对触发需 <b>≥ 90 秒/天（1.5 分）</b>；满足相对或绝对其一即报 S1</td>
+      </tr>
+      <tr class="row-s2">
+        <td><span class="cal-pill red">S2 重度</span></td>
+        <td><span class="cal-num" style="color:#ff7875">≥ 1.50 次/h</span>（相对飙升）<br>或 <b>≥ 3.00 次/h</b>（绝对重度）</td>
+        <td><b style="color:#ff7875">≥ 2.3×</b><br>或 ≥ 4.6×</td>
+        <td><b style="color:#ff7875">≥ 2.2×</b><br><span style="font-size:11px;color:var(--muted)">需同时 ≥ 1.50 次/h</span></td>
+        <td>相对飙升 <b>≥ 150 秒/天（2.5 分）</b>；绝对重度 <b>≥ 240 秒/天（4.0 分）</b>（无个人基线也必报）</td>
+      </tr>
+    </table></div>
+    <div class="cal-formula" style="margin-top:10px">
+      <b>群体基线在 ML 模型（XGBoost / BHM-Ord）里怎么起作用？</b>
+      线上 ML 不会只靠单一频率一刀切，而是把群体基线算成核心特征 <code>相对群体倍率 = 当日频率 ÷ 0.65</code>，再综合 <b>相对自身基线倍率</b>、<b>夜间抓挠频率与占比</b>、<b>每日总秒数</b>、<b>单次平均/最长抓挠时长</b>、<b>成簇连抓</b>、<b>3 天平滑</b> 与 <b>连抓天数</b> 共 14 维特征一起输出 <code>S0 / S1 / S2</code> 概率（例如同样 <code>1.0 次/h</code>，半夜成簇狂抓会升档 S2，白天零星轻蹭则稳判 S0）。
+    </div>
+  </div>
 </div>
 
 <h2 id="papers">关键论文与兽医金标准</h2>
