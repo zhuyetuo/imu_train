@@ -169,32 +169,32 @@
     </div>
     <div class="scroll"><table class="cal-tbl">
       <tr>
-        <th style="width:13%">档位</th>
-        <th style="width:24%">每日总次数（24h 折算）</th>
+        <th style="width:12%">档位</th>
+        <th style="width:25%">每日总次数（24h 折算）</th>
         <th style="width:20%">每日抓挠总时长</th>
-        <th style="width:18%">对应频率 &amp; 群体倍率</th>
-        <th style="width:25%">相对自身基线 &amp; 判定逻辑</th>
+        <th style="width:22%">对应每小时频率（÷群体基线 0.65）</th>
+        <th style="width:21%">相对自身基线（跟自己平时比）</th>
       </tr>
       <tr class="row-anchor">
         <td><span class="cal-pill green">S0 正常</span></td>
         <td><span class="cal-num" style="color:#95de64">&lt; 19 次/天</span><br><span style="font-size:11px;color:var(--muted)">群体健康基线 ≈ 16 次/天</span></td>
         <td><b style="color:#95de64">&lt; 90 秒/天</b><br><span style="font-size:11px;color:var(--muted)">实测中位数 ~101 秒/天</span></td>
-        <td>&lt; 0.80 次/h<br><span style="color:#5cdbd3">（&lt; 1.2× 群体基线）</span></td>
-        <td><b>&lt; 1.5× 自身基线</b>；频率低且跟平时差不多</td>
+        <td><b>&lt; 0.80 次/h</b><br><span style="font-size:11px;color:#5cdbd3">小于健康群体 1.2×</span></td>
+        <td><b>&lt; 1.5× 自身基线</b><br><span style="font-size:11px;color:var(--muted)">频率低且跟自己平时差不多</span></td>
       </tr>
       <tr class="row-s1">
         <td><span class="cal-pill amber">S1 轻度</span></td>
-        <td><span class="cal-num" style="color:#ffd666">19 – 36 次/天</span>（相对变多）<br>或 <b>38 – 72 次/天</b>（绝对偏高）</td>
-        <td>绝对触发 <b style="color:#ffd666">≥ 90 秒/天</b><br><span style="font-size:11px;color:var(--muted)">（≥ 1.5 分钟/天）</span></td>
-        <td>0.80–1.50 / 1.60–3.00 次/h<br><span style="color:#ffd666">（1.2–2.3× / 2.5–4.6×）</span></td>
-        <td>相对触发需 <b style="color:#ffd666">≥ 1.5× 自身基线</b>；满足相对或绝对其一即报 S1</td>
+        <td><b>路线① 相对变多：</b><span class="cal-num" style="color:#ffd666">19–36 次/天</span><br><b>路线② 绝对偏高：</b><b>38–72 次/天</b></td>
+        <td>路线② 需 <b style="color:#ffd666">≥ 90 秒/天</b><br><span style="font-size:11px;color:var(--muted)">（≥ 1.5 分钟/天）</span></td>
+        <td>路线①：<b>0.80–1.50 次/h</b> <span style="font-size:11px;color:#ffd666">（1.2–2.3×群体）</span><br>路线②：<b>1.60–3.00 次/h</b> <span style="font-size:11px;color:#ffd666">（2.5–4.6×群体）</span></td>
+        <td>路线① 需 <b style="color:#ffd666">≥ 1.5× 自身基线</b><br><span style="font-size:11px;color:var(--muted)">路线② 不看自身基线（兜底病狗）</span></td>
       </tr>
       <tr class="row-s2">
         <td><span class="cal-pill red">S2 重度</span></td>
-        <td><span class="cal-num" style="color:#ff7875">≥ 36 次/天</span>（相对飙升）<br>或 <b>≥ 72 次/天</b>（绝对重度）</td>
-        <td>相对 <b style="color:#ff7875">≥ 150 秒/天</b>（2.5 分）<br>绝对 <b style="color:#ff7875">≥ 240 秒/天</b>（4.0 分）</td>
-        <td>≥ 1.50 / ≥ 3.00 次/h<br><span style="color:#ff7875">（≥ 2.3× / ≥ 4.6×）</span></td>
-        <td>相对触发需 <b style="color:#ff7875">≥ 2.2× 自身基线</b>；绝对重度无需自身基线必报</td>
+        <td><b>路线① 相对飙升：</b><span class="cal-num" style="color:#ff7875">≥ 36 次/天</span><br><b>路线② 绝对重度：</b><b>≥ 72 次/天</b></td>
+        <td>路线① <b style="color:#ff7875">≥ 150 秒/天</b>（2.5分）<br>路线② <b style="color:#ff7875">≥ 240 秒/天</b>（4.0分）</td>
+        <td>路线①：<b>≥ 1.50 次/h</b> <span style="font-size:11px;color:#ff7875">（≥ 2.3×群体）</span><br>路线②：<b>≥ 3.00 次/h</b> <span style="font-size:11px;color:#ff7875">（≥ 4.6×群体）</span></td>
+        <td>路线① 需 <b style="color:#ff7875">≥ 2.2× 自身基线</b><br><span style="font-size:11px;color:var(--muted)">路线② 不看自身基线（必报）</span></td>
       </tr>
     </table></div>
     <div class="cal-formula" style="margin-top:10px">
