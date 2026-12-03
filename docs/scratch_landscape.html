@@ -43,6 +43,21 @@
 .cal-num{font-size:15px;font-weight:800;white-space:nowrap}
 .cal-formula{margin-top:14px;padding:12px 14px;border-radius:10px;background:rgba(0,0,0,.28);border:1px dashed rgba(19,194,194,.45);font-size:13px;line-height:1.65;color:rgba(255,255,255,.88)}
 .cal-formula code{background:rgba(19,194,194,.16);color:#87e8de;padding:2px 6px;border-radius:4px;font-weight:600}
+.sc-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+@media (max-width:780px){.sc-grid{grid-template-columns:1fr}}
+.sc-card{padding:15px 16px;border-radius:12px;background:rgba(0,0,0,.26);border:1px solid rgba(255,255,255,.12);display:flex;flex-direction:column;gap:10px}
+.sc-card.pop{border-top:3px solid #13c2c2}
+.sc-card.self{border-top:3px solid #b37feb}
+.sc-title{font-size:15px;font-weight:800;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sc-who{font-size:12px;color:rgba(255,255,255,.68);line-height:1.45}
+.sc-rows{display:flex;flex-direction:column;gap:6px}
+.sc-row{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;font-size:13px;line-height:1.45}
+.sc-row.s0{background:rgba(82,196,26,.10)}
+.sc-row.s1{background:rgba(250,173,20,.10)}
+.sc-row.s2{background:rgba(255,77,79,.11)}
+.sc-ex{padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.04);border-left:3px solid rgba(255,255,255,.25);font-size:12px;color:rgba(255,255,255,.82);line-height:1.5}
+.sc-card.pop .sc-ex{border-left-color:#13c2c2}
+.sc-card.self .sc-ex{border-left-color:#b37feb}
 </style>
 </head>
 <body>
@@ -158,48 +173,45 @@
   </div>
 
   <div style="margin-top:18px">
-    <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span>S0 / S1 / S2 明确切档阈值（以「24h 折算每日总次数 &amp; 总时长」为主口径）</span>
-      <span class="cal-pill gray">规则兜底边界 · 对齐线上代码</span>
+    <div style="font-size:15px;font-weight:800;color:#fff;margin-bottom:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span>两种情况怎么判 S0 / S1 / S2？（大白话直看）</span>
+      <span class="cal-pill gray">按 24h 折算每日次数 &amp; 时长</span>
     </div>
-    <div class="cal-formula" style="margin:0 0 10px;border-style:solid;border-color:rgba(99,102,241,.4);background:rgba(99,102,241,.08)">
-      <b>为什么底层要先算 <code>次/h</code>，再折算成 <code>次/天</code>？</b><br>
-      因为现实里每天有效佩戴时长不一样（洗澡、充电、蓝牙断联会导致只戴 16h 甚至 6–8h）：<b>戴满 24h 抓 18 次</b>是正常的；但<b>只戴 6h 就抓 18 次</b>其实已经在狂抓（按 24h 折算相当于 <b>72 次/天</b>）。反过来，病狗断联少传一半数据也会让原始总次数虚低。<br>
-      <b>最佳实践：</b>底层计算先 <code>÷ 有效佩戴小时</code> 消除断联偏差（<code>次/h</code>），后端与对外展示再 <code>× 24</code> 折算成直觉好懂的 <b>「标准 24h 每日总次数 / 每日总时长」</b>（两者数学上 100% 等价）。
+
+    <div class="sc-grid">
+      <div class="sc-card pop">
+        <div class="sc-title">
+          <span>情况 A · 没有自身基线</span>
+          <span class="cal-pill cyan">只用群体基线（约 16 次/天）</span>
+        </div>
+        <div class="sc-who">适用：<b>新狗刚戴前几天</b>，或<b>一戴上就在生病</b>、还没学出健康平时的狗。</div>
+        <div class="sc-rows">
+          <div class="sc-row s0"><span class="cal-pill green">S0 正常</span><span><b>&lt; 38 次/天</b> <span style="color:var(--muted)">（&lt; 1.6 次/h）</span></span></div>
+          <div class="sc-row s1"><span class="cal-pill amber">S1 轻度</span><span><b>38 – 72 次/天</b> 且抓满 <b>≥ 90 秒</b> <span style="color:var(--muted)">（1.6–3.0 次/h）</span></span></div>
+          <div class="sc-row s2"><span class="cal-pill red">S2 重度</span><span><b>≥ 72 次/天</b> 且抓满 <b>≥ 240 秒</b> <span style="color:var(--muted)">（≥ 3.0 次/h）</span></span></div>
+        </div>
+        <div class="sc-ex"><b>举个例子：</b>狗场新来一只病狗，第 1 天就狂抓 <b>80 次、抓了 5 分钟</b> → 根本不用等 7 天，直接超 72 次/天，立刻判 <b>S2</b>！</div>
+      </div>
+
+      <div class="sc-card self">
+        <div class="sc-title">
+          <span>情况 B · 已有自身基线</span>
+          <span class="cal-pill" style="background:rgba(179,127,235,.22);color:#d3adf7;border:1px solid rgba(179,127,235,.55)">先跟自己比 + 群体兜底</span>
+        </div>
+        <div class="sc-who">适用：<b>戴满 ≥ 7 天</b>，已经摸清这只狗自己平时每天抓几次（自动踢掉前 2 天适应期）。</div>
+        <div class="sc-rows">
+          <div class="sc-row s0"><span class="cal-pill green">S0 正常</span><span>比平时 <b>&lt; 1.5 倍</b> 且 <b>&lt; 19 次/天</b> <span style="color:var(--muted)">（&lt; 0.8 次/h）</span></span></div>
+          <div class="sc-row s1"><span class="cal-pill amber">S1 轻度</span><span>比平时 <b>≥ 1.5 倍</b> 且 <b>≥ 19 次/天</b> <span style="color:var(--muted)">（≥ 0.8 次/h）</span></span></div>
+          <div class="sc-row s2"><span class="cal-pill red">S2 重度</span><span>比平时 <b>≥ 2.2 倍</b> 且 <b>≥ 36 次/天、≥ 150 秒</b> <span style="color:var(--muted)">（≥ 1.5 次/h）</span></span></div>
+        </div>
+        <div class="sc-ex"><b>举个例子：</b>安静狗平时一天只抓 <b>8 次</b>，突然飙到 <b>22 次/天</b>（虽然没到 38 次，但已是自己平时的 <b>2.7 倍</b>！）→ 提前亮 <b>S1</b> 早预警！</div>
+      </div>
     </div>
-    <div class="scroll"><table class="cal-tbl">
-      <tr>
-        <th style="width:12%">档位</th>
-        <th style="width:25%">每日总次数（24h 折算）</th>
-        <th style="width:20%">每日抓挠总时长</th>
-        <th style="width:22%">对应每小时频率（÷群体基线 0.65）</th>
-        <th style="width:21%">相对自身基线（跟自己平时比）</th>
-      </tr>
-      <tr class="row-anchor">
-        <td><span class="cal-pill green">S0 正常</span></td>
-        <td><span class="cal-num" style="color:#95de64">&lt; 19 次/天</span><br><span style="font-size:11px;color:var(--muted)">群体健康基线 ≈ 16 次/天</span></td>
-        <td><b style="color:#95de64">&lt; 90 秒/天</b><br><span style="font-size:11px;color:var(--muted)">实测中位数 ~101 秒/天</span></td>
-        <td><b>&lt; 0.80 次/h</b><br><span style="font-size:11px;color:#5cdbd3">小于健康群体 1.2×</span></td>
-        <td><b>&lt; 1.5× 自身基线</b><br><span style="font-size:11px;color:var(--muted)">频率低且跟自己平时差不多</span></td>
-      </tr>
-      <tr class="row-s1">
-        <td><span class="cal-pill amber">S1 轻度</span></td>
-        <td><b>路线① 相对变多：</b><span class="cal-num" style="color:#ffd666">19–36 次/天</span><br><b>路线② 绝对偏高：</b><b>38–72 次/天</b></td>
-        <td>路线② 需 <b style="color:#ffd666">≥ 90 秒/天</b><br><span style="font-size:11px;color:var(--muted)">（≥ 1.5 分钟/天）</span></td>
-        <td>路线①：<b>0.80–1.50 次/h</b> <span style="font-size:11px;color:#ffd666">（1.2–2.3×群体）</span><br>路线②：<b>1.60–3.00 次/h</b> <span style="font-size:11px;color:#ffd666">（2.5–4.6×群体）</span></td>
-        <td>路线① 需 <b style="color:#ffd666">≥ 1.5× 自身基线</b><br><span style="font-size:11px;color:var(--muted)">路线② 不看自身基线（兜底病狗）</span></td>
-      </tr>
-      <tr class="row-s2">
-        <td><span class="cal-pill red">S2 重度</span></td>
-        <td><b>路线① 相对飙升：</b><span class="cal-num" style="color:#ff7875">≥ 36 次/天</span><br><b>路线② 绝对重度：</b><b>≥ 72 次/天</b></td>
-        <td>路线① <b style="color:#ff7875">≥ 150 秒/天</b>（2.5分）<br>路线② <b style="color:#ff7875">≥ 240 秒/天</b>（4.0分）</td>
-        <td>路线①：<b>≥ 1.50 次/h</b> <span style="font-size:11px;color:#ff7875">（≥ 2.3×群体）</span><br>路线②：<b>≥ 3.00 次/h</b> <span style="font-size:11px;color:#ff7875">（≥ 4.6×群体）</span></td>
-        <td>路线① 需 <b style="color:#ff7875">≥ 2.2× 自身基线</b><br><span style="font-size:11px;color:var(--muted)">路线② 不看自身基线（必报）</span></td>
-      </tr>
-    </table></div>
-    <div class="cal-formula" style="margin-top:10px">
-      <b>群体基线在 ML 模型（XGBoost / BHM-Ord）里怎么起作用？</b>
-      线上 ML 不会只靠单一阈值一刀切，而是把群体基线算成核心特征 <code>相对群体倍率 = 当日频率 ÷ 0.65</code>（等价于 <code>24h 折算次数 ÷ 15.6</code>），再综合 <b>相对自身基线倍率</b>、<b>夜间抓挠频率与占比</b>、<b>每日总秒数</b>、<b>单次平均/最长抓挠时长</b>、<b>成簇连抓</b>、<b>3 天平滑</b> 与 <b>连抓天数</b> 共 14 维特征一起输出 <code>S0 / S1 / S2</code> 概率（例如同样 <code>24 次/天</code>，半夜成簇狂抓会升档 S2，白天零星轻蹭则稳判 S0）。
+
+    <div class="cal-formula" style="margin-top:12px">
+      <b>两句大白话补充：</b><br>
+      ① <b>为啥底层要算 <code>次/h</code>？</b> 戴满 24h 抓 18 次正常，只戴 6h 就抓 18 次等于一天 <b>72 次</b>在狂抓 → 底层先除以佩戴小时防断联，再 × 24 换成“每天几次”更好懂。<br>
+      ② <b>线上 ML 模型还会加看什么？</b> 除了上面两把尺子，还会看 <b>半夜抓得多不多、是不是一阵一阵连着抓、连着几天偏高</b> —— 半夜狂抓会升档，白天偶尔轻蹭不乱报。
     </div>
   </div>
 </div>
