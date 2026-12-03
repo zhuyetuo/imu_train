@@ -10,6 +10,39 @@
 .subnav a{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;font-size:13px;border:1px solid var(--line);color:var(--muted);text-decoration:none;background:rgba(255,255,255,.02)}
 .subnav a:hover{color:var(--fg);border-color:rgba(255,255,255,.25)}
 .subnav a.on{background:var(--accent, #6366f1);border-color:transparent;color:#fff;font-weight:600}
+.cal-box{margin:22px 0 26px;padding:20px 22px;border-radius:14px;border:1px solid rgba(19,194,194,.42);border-left:4px solid #13c2c2;background:linear-gradient(135deg,rgba(19,194,194,.08),rgba(99,102,241,.06) 55%,rgba(255,255,255,.02));box-shadow:0 8px 28px rgba(0,0,0,.22)}
+.cal-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.cal-head h3{margin:0;font-size:18px;color:#fff;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cal-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.3px}
+.cal-pill.cyan{background:rgba(19,194,194,.2);color:#5cdbd3;border:1px solid rgba(19,194,194,.5)}
+.cal-pill.gray{background:rgba(255,255,255,.08);color:#d9d9d9;border:1px solid rgba(255,255,255,.2)}
+.cal-pill.green{background:rgba(82,196,26,.22);color:#95de64;border:1px solid rgba(82,196,26,.55)}
+.cal-pill.amber{background:rgba(250,173,20,.22);color:#ffd666;border:1px solid rgba(250,173,20,.55)}
+.cal-pill.red{background:rgba(255,77,79,.22);color:#ff7875;border:1px solid rgba(255,77,79,.55)}
+.cal-kpis{display:grid;grid-template-columns:1fr auto 1.15fr 1.15fr;gap:12px;align-items:stretch;margin:14px 0 16px}
+@media (max-width:780px){.cal-kpis{grid-template-columns:1fr}.cal-arrow{display:none}}
+.cal-kpi{padding:12px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(0,0,0,.24);display:flex;flex-direction:column;justify-content:space-between}
+.cal-kpi.anchor{border-color:rgba(19,194,194,.65);background:linear-gradient(160deg,rgba(19,194,194,.18),rgba(82,196,26,.10));box-shadow:0 0 0 1px rgba(19,194,194,.25) inset}
+.cal-kpi.warn{border-color:rgba(250,140,22,.45);background:linear-gradient(160deg,rgba(250,173,20,.10),rgba(255,77,79,.10))}
+.cal-kpi .k{font-size:12px;color:var(--muted);margin-bottom:4px}
+.cal-kpi .v{font-size:24px;font-weight:800;line-height:1.2;color:#fff}
+.cal-kpi.anchor .v{color:#5cdbd3}
+.cal-kpi .sub{font-size:12px;color:rgba(255,255,255,.72);margin-top:6px;line-height:1.45}
+.cal-arrow{display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:#5cdbd3;padding:0 2px}
+.cal-tbl{width:100%;border-collapse:separate;border-spacing:0;overflow:hidden;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.2)}
+.cal-tbl th{background:rgba(255,255,255,.06);font-size:12px;color:rgba(255,255,255,.75);padding:10px 12px;text-align:left;border-bottom:1px solid rgba(255,255,255,.12)}
+.cal-tbl td{padding:11px 12px;border-bottom:1px solid rgba(255,255,255,.07);font-size:13px;vertical-align:middle}
+.cal-tbl tr:last-child td{border-bottom:none}
+.cal-tbl tr.row-whistle{background:rgba(255,255,255,.02);color:rgba(255,255,255,.78)}
+.cal-tbl tr.row-anchor{background:linear-gradient(90deg,rgba(19,194,194,.18),rgba(82,196,26,.10));font-weight:600}
+.cal-tbl tr.row-anchor td:first-child{border-left:3px solid #13c2c2}
+.cal-tbl tr.row-s1{background:rgba(250,173,20,.08)}
+.cal-tbl tr.row-s1 td:first-child{border-left:3px solid #faad14}
+.cal-tbl tr.row-s2{background:rgba(255,77,79,.09)}
+.cal-tbl tr.row-s2 td:first-child{border-left:3px solid #ff4d4f}
+.cal-num{font-size:15px;font-weight:800;white-space:nowrap}
+.cal-formula{margin-top:14px;padding:12px 14px;border-radius:10px;background:rgba(0,0,0,.28);border:1px dashed rgba(19,194,194,.45);font-size:13px;line-height:1.65;color:rgba(255,255,255,.88)}
+.cal-formula code{background:rgba(19,194,194,.16);color:#87e8de;padding:2px 6px;border-radius:4px;font-weight:600}
 </style>
 </head>
 <body>
@@ -59,16 +92,71 @@
 </table></div>
 <div class="note"><b>预警机制：</b>Whistle App 在狗狗的 7 天滑动均值跨过分级线、或相对上一阶段向上跳档时推送「抓挠异常提醒」，提示主人检查皮肤/耳道或就医；舔舐按“分钟/天”统计，抓挠按“秒/天”统计（因抓挠呈短促高频爆发）。</div>
 
-<h3 id="pop-calibration">Whistle 论文阈值 ↔ 我司「群体健康基线 0.65 次/h」换算与实测标定</h3>
-<p>我们平台统一按<b>每小时频率（次/h = 当日抓挠次数 ÷ 有效佩戴小时数）</b>归一化，保证当天戴 16h 和戴 24h 可公平对比。为什么我们的群体健康基线定在 <b><code>0.65 次/h</code></b> 而不是照抄 Whistle 的 <code>0.50 次/h（52 秒/天）</code>？下表给出实测换算关系（基于我司 16 只真实物理犬 · 490 天兽医评级，<code>#83</code> 上游）：</p>
-<div class="scroll"><table>
-<tr><th>参考口径 / 实测档位</th><th>每日抓挠总时长</th><th>折合每日次数（24h）</th><th>折合每小时频率</th><th>换算与标定说明</th></tr>
-<tr><td><b>Whistle 论文 S0 正常上限</b></td><td>0 – 52 秒/天</td><td>0 – 12 次/天（按 4–5 s/次）</td><td><b>0 – 0.50 次/h</b></td><td>FilterNet 上游边界切分极紧</td></tr>
-<tr><td><b>我司实测 S0 正常（兽医 235 天中位数）</b></td><td><b>~100.8 秒/天</b></td><td><b>~15.6 次/天</b>（按 6.5 s/次）</td><td><b>0.65 次/h</b></td><td><b>平台「群体健康基线」锚点</b>（上游滑窗含前后缓冲，天然较 FilterNet 平移约 1.3–1.9×）</td></tr>
-<tr><td><b>我司实测 S1 轻度（兽医 26 天中位数）</b></td><td>~161.4 秒/天</td><td>~25 次/天</td><td>~1.04 次/h</td><td>约群体健康基线的 <b>1.6×</b></td></tr>
-<tr><td><b>我司实测 S2 重度（兽医 229 天中位数）</b></td><td>~232.9 秒/天</td><td>~36+ 次/天</td><td>~1.50+ 次/h</td><td>约群体健康基线的 <b>2.3×+</b></td></tr>
-</table></div>
-<div class="note"><b>换算公式一眼看懂：</b><code>每日次数 ≈ 每小时频率 × 24</code>（<code>0.65 次/h × 24h ≈ 15.6 次/天</code>）；<code>每日总秒数 ≈ 每日次数 × 单次平均时长</code>（<code>15.6 × 6.5 s ≈ 101 秒/天</code>）。单调顺序与 Whistle 临床分级完全一致；若硬套 Whistle 的 <code>52 秒/天（0.50 次/h）</code>，我司正常健康犬约一半以上的天数会被误报偏高，因此采用<b>「Whistle 临床分级思路 + 我司健康犬群实测中位数 0.65 次/h」</b>作为群体基线。</div>
+<div class="cal-box" id="pop-calibration">
+  <div class="cal-head">
+    <h3>Whistle 论文阈值 ↔ 我司「群体健康基线 0.65 次/h」换算与实测标定</h3>
+    <span class="cal-pill cyan">16 只真实物理犬 · 490 天兽医评级 · #83 上游实测</span>
+  </div>
+  <p style="margin:0 0 10px;color:rgba(255,255,255,.82)">我们平台统一按<b>每小时频率（<code>次/h = 当日抓挠次数 ÷ 有效佩戴小时数</code>）</b>归一化，保证当天戴 16h 与戴 24h 可公平对比。为什么群体健康基线定在 <b style="color:#5cdbd3">0.65 次/h</b> 而不是照抄 Whistle 的 <code>0.50 次/h（52 秒/天）</code>？一眼看清两者差异：</p>
+
+  <div class="cal-kpis">
+    <div class="cal-kpi">
+      <div class="k"><span class="cal-pill gray">外部论文基准</span> Whistle S0 上限</div>
+      <div class="v">0.50 <span style="font-size:13px;font-weight:500;color:var(--muted)">次/h</span></div>
+      <div class="sub">0 – 52 秒/天 · 0 – 12 次/天<br>FilterNet 上游切分极紧</div>
+    </div>
+    <div class="cal-arrow">→</div>
+    <div class="cal-kpi anchor">
+      <div class="k"><span class="cal-pill green">平台群体基线锚点</span> 我司实测 S0 中位数</div>
+      <div class="v">0.65 <span style="font-size:14px;font-weight:600;color:#87e8de">次/h</span></div>
+      <div class="sub"><b>~100.8 秒/天 · ~15.6 次/天</b><br>235 天兽医 S0 实测（较 FilterNet 平移 1.3–1.9×）</div>
+    </div>
+    <div class="cal-kpi warn">
+      <div class="k"><span class="cal-pill amber">S1</span> / <span class="cal-pill red">S2</span> 我司实测异常档</div>
+      <div class="v" style="font-size:19px"><span style="color:#ffd666">1.04</span> <span style="font-size:12px;color:var(--muted)">/</span> <span style="color:#ff7875">1.50+</span> <span style="font-size:12px;font-weight:500;color:var(--muted)">次/h</span></div>
+      <div class="sub">S1 轻度 ≈ 基线 <b>1.6×</b>（~161 秒/天）<br>S2 重度 ≈ 基线 <b>2.3×+</b>（~233 秒/天）</div>
+    </div>
+  </div>
+
+  <div class="scroll"><table class="cal-tbl">
+    <tr><th>参考口径 / 实测档位</th><th>每日抓挠总时长</th><th>折合每日次数（24h）</th><th>折合每小时频率</th><th>与基准差异 / 标定说明</th></tr>
+    <tr class="row-whistle">
+      <td><span class="cal-pill gray">论文对照</span> <b>Whistle S0 正常上限</b></td>
+      <td>0 – 52 秒/天</td>
+      <td>0 – 12 次/天（按 4–5 s/次）</td>
+      <td><span class="cal-num" style="color:#d9d9d9">0 – 0.50 次/h</span></td>
+      <td>玛氏 FilterNet 上游边界切分极紧，不可直接硬套</td>
+    </tr>
+    <tr class="row-anchor">
+      <td><span class="cal-pill cyan">群体基线</span> <b>我司实测 S0 正常（235 天）</b></td>
+      <td style="color:#95de64"><b>~100.8 秒/天</b></td>
+      <td style="color:#95de64"><b>~15.6 次/天</b>（按 6.5 s/次）</td>
+      <td><span class="cal-num" style="color:#5cdbd3">0.65 次/h ★</span></td>
+      <td><b>平台青色「群体健康基线」锚点</b>（上游滑窗含前后缓冲，较 Whistle 平移 1.3–1.9×）</td>
+    </tr>
+    <tr class="row-s1">
+      <td><span class="cal-pill amber">S1 轻度</span> <b>我司实测 S1 轻度（26 天）</b></td>
+      <td style="color:#ffd666"><b>~161.4 秒/天</b></td>
+      <td>~25 次/天</td>
+      <td><span class="cal-num" style="color:#ffd666">~1.04 次/h</span></td>
+      <td>约为群体健康基线的 <b style="color:#ffd666">1.6×</b>（轻度偏高区）</td>
+    </tr>
+    <tr class="row-s2">
+      <td><span class="cal-pill red">S2 重度</span> <b>我司实测 S2 重度（229 天）</b></td>
+      <td style="color:#ff7875"><b>~232.9 秒/天</b></td>
+      <td>~36+ 次/天</td>
+      <td><span class="cal-num" style="color:#ff7875">~1.50+ 次/h</span></td>
+      <td>约为群体健康基线的 <b style="color:#ff7875">2.3×+</b>（显著异常 / 需干预区）</td>
+    </tr>
+  </table></div>
+
+  <div class="cal-formula">
+    <b>换算公式一眼看懂：</b>
+    <code>每日次数 ≈ 每小时频率 × 24</code>（<code>0.65 次/h × 24h ≈ 15.6 次/天</code>） ｜
+    <code>每日总秒数 ≈ 每日次数 × 单次平均时长</code>（<code>15.6 × 6.5 s ≈ 101 秒/天</code>）<br>
+    <span style="color:rgba(255,255,255,.72)">结论：我们的 <b>S0 &lt; S1 &lt; S2</b> 单调顺序与 Whistle 临床分级完全一致；若硬套 Whistle 的 <code>52 秒/天（0.50 次/h）</code>，我司正常健康犬约一半以上的天数会被误报偏高，因此采用<b>「Whistle 临床分级思路 + 我司健康犬群实测中位数 0.65 次/h」</b>作为群体基线。</span>
+  </div>
+</div>
 
 <h2 id="papers">关键论文与兽医金标准</h2>
 <div class="eras">
