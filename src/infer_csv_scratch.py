@@ -187,6 +187,30 @@ def load_csv(path):
     ts_col    = find_ts_col(df.columns.tolist())
     if acc_cols is None:
         raise ValueError(f"找不到加速度列: {list(df.columns)}")
+    # 三轴加速度全是 0 = 蓝牙掉包/没收到数据时接收端补的占位行（有重力在，真实数据不可能三轴全 0）。
+    # 当成缺失：不然降采样会把 0 跟真实值混成一个「中间值」，不再是全 0、躲过后面的全 0 检查，
+    # 看起来像一下猛甩，被认成活动（旺财1 IMU17 2026-12-01 10:45:26 掉了 2.4 s → 8 s「活动」）
+    _acc_num = df[acc_cols].apply(pd.to_numeric, errors="coerce")
+    _zero = (_acc_num.abs() < 1e-9).all(axis=1).values
+    if _zero.any():
+        _bad = _zero | _acc_num.isnull().any(axis=1).values
+        # 两段缺失之间夹着的 <0.5 s 零星数据（掉包时偶尔漏进来一两个点）也不要，缺失两边各再让 0.1 s
+        _n = len(_bad)
+        _edges = np.diff(np.concatenate(([0], (~_bad).astype(np.int8), [0])))
+        for _a, _b in zip(np.flatnonzero(_edges == 1), np.flatnonzero(_edges == -1)):
+            if 0 < _a and _b < _n and _b - _a < 25:
+                _bad[_a:_b] = True
+        _pad = 5
+        _idx = np.flatnonzero(_bad)
+        if len(_idx):
+            _d = _bad.copy()
+            for _k in range(1, _pad + 1):
+                _d[np.clip(_idx - _k, 0, _n - 1)] = True
+                _d[np.clip(_idx + _k, 0, _n - 1)] = True
+            _bad = _d
+        df.loc[_bad, acc_cols] = np.nan
+        if gyro_cols:
+            df.loc[_bad, gyro_cols] = np.nan
     valid_mask = df[acc_cols].notnull().all(axis=1).values  # True = 有效行
     # 空文件（0行）时 valid_mask.mean() 对空数组求均值会触发 RuntimeWarning 且结果是nan，
     # nan跟>0.1比较恒为False，会把"这个文件根本没有数据"的情况悄悄当成缺失率正常放过去；
