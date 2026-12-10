@@ -510,6 +510,8 @@ def refine_boundaries(segments: list[dict], envelope: dict | None, params: Stabl
 # 甩头 9.8% → 53.4%；命中、查准不变（experiments/claude_2026_11/boundary_eval.py）。
 # 别的窗口长度没量过，不平移，只做能量对齐。
 PRECISE_BIAS_8S = {"抓挠": (-0.75, 1.7), "_other": (-0.5, 1.45)}
+# 4 s 窗口（25 Hz，label_mode=segment）实测系统偏差（中位数：抓挠早 1.6s / 晚 1.3s，甩头早 1.1s / 晚 0.5s）
+PRECISE_BIAS_4S = {"抓挠": (-1.50, 1.30), "_other": (-1.10, 0.50)}
 
 
 def is_event_for_precise(label: str) -> bool:
@@ -519,10 +521,14 @@ def is_event_for_precise(label: str) -> bool:
 
 def precise_bias(label: str, window_s: float, stride_s: float, label_mode: str,
                  scratch_label: str = "抓挠") -> tuple[float, float]:
-    if label_mode != "segment" or abs(window_s - 8.0) > 0.5:
+    if label_mode != "segment":
         return 0.0, 0.0
     key = scratch_label if (label == scratch_label or label.startswith(scratch_label + "-")) else "_other"
-    return PRECISE_BIAS_8S[key]
+    if abs(window_s - 8.0) <= 0.5:
+        return PRECISE_BIAS_8S[key]
+    if abs(window_s - 4.0) <= 0.5:
+        return PRECISE_BIAS_4S[key]
+    return 0.0, 0.0
 
 
 def precise_boundaries(segments: list[dict], envelope: dict | None, bias: tuple[float, float],

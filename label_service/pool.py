@@ -12,16 +12,18 @@ worker 里跑的 _infer_one 跟单进程版一模一样：让 infer_file 在临�
 import datetime as dt
 import json
 import logging
+import threading
 import os
 import sys
 import tempfile
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 import numpy as np
 
 from label_service import config
 
 _bundle: dict = {}
+_tls = threading.local()
 
 
 
@@ -119,10 +121,8 @@ def _limit_threads_in_worker() -> None:
         pass
 
 
-def _init_worker(model_path: str) -> None:
-    # 子进程是 fork 出来的，父进程初始化过 CUDA 时子进程不能再初始化（会整池崩），
-    # CNN 推理改走 CPU：模型小、延迟低，又不用跟训练抢显存
-    os.environ["INFER_FORCE_CPU"] = "1"
+def _init_worker(model_path: str, use_gpu: bool = False) -> None:
+    os.environ["INFER_FORCE_CPU"] = "0" if use_gpu else "1"
     _limit_threads_in_worker()
     sys.path.insert(0, os.path.join(config.REPO_ROOT, "src"))
     from label_service.logging_setup import worker_setup_logging
@@ -296,7 +296,7 @@ def _spectral_ratio_per_window(full_path: str, windows: list[dict], window_s: fl
 
 def _infer_one(full_path: str, device_hz: float | None = None) -> dict:
     from infer_csv_scratch import infer_file  # worker 进程里 src/ 已在 sys.path
-    b = _bundle
+    b = getattr(_tls, "bundle", None) or _bundle
     # 要输出哪些类别的片段。**默认跟着模型自己的类别走**——配置里写死一串的话，
     # 模型输出「抓挠-头颈耳」这种拆了二级的新类别时一个片段都不会出来，
     # 而平台那边看到的就是"模型什么都没检出"，完全看不出是配置挡的
@@ -367,9 +367,60 @@ def _behavior_params():
     )
 
 
-def create_pool(model_path: str) -> ProcessPoolExecutor:
+class _GpuThreadPool(ThreadPoolExecutor):
+    """DL 模型（.pt）专用线程池：共享同一份 RTX 5090 GPU 模型（零显存冗余、零 spawn 开销），
+    多线程并行做 CSV 读取/重采样/频谱，GPU 前向加细粒度锁（单文件 ~15ms）。"""
+
+    def __init__(self, model_path: str, max_workers: int):
+        super().__init__(max_workers=max_workers)
+        src_dir = os.path.join(config.REPO_ROOT, "src")
+        if src_dir not in sys.path:
+            sys.path.insert(0, src_dir)
+        prev = os.environ.get("INFER_FORCE_CPU")
+        os.environ["INFER_FORCE_CPU"] = "0"
+        try:
+            from label_service.model_loader import load_model_bundle
+            b = load_model_bundle(model_path)
+        finally:
+            if prev is None:
+                os.environ.pop("INFER_FORCE_CPU", None)
+            else:
+                os.environ["INFER_FORCE_CPU"] = prev
+        b["model_path"] = model_path
+        mdl = b.get("model")
+        if mdl is not None and hasattr(mdl, "predict_proba"):
+            orig_fn = mdl.predict_proba
+            gpu_lock = threading.Lock()
+            def _locked_predict(X):
+                with gpu_lock:
+                    return orig_fn(X)
+            mdl.predict_proba = _locked_predict
+        self._bundle = b
+
+    def submit(self, fn, /, *args, **kwargs):
+        b = self._bundle
+        def _wrapped():
+            _tls.bundle = b
+            try:
+                return fn(*args, **kwargs)
+            finally:
+                _tls.bundle = None
+        return super().submit(_wrapped)
+
+
+def create_pool(model_path: str):
+    is_dl = str(model_path).lower().endswith(".pt")
+    if is_dl:
+        import multiprocessing
+        workers = min(max(4, int(config.INFER_WORKERS)), int(os.environ.get("INFER_GPU_WORKERS", "10")))
+        log.info("create_pool: DL 模型走 RTX GPU forkserver 多进程池 (workers=%d): %s", workers, model_path)
+        return ProcessPoolExecutor(
+            max_workers=workers,
+            initializer=_init_worker,
+            initargs=(model_path, True),
+        )
     return ProcessPoolExecutor(
         max_workers=config.INFER_WORKERS,
         initializer=_init_worker,
-        initargs=(model_path,),
+        initargs=(model_path, False),
     )

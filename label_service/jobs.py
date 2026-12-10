@@ -438,6 +438,7 @@ def v2_spec(dataset_spec: dict, job_id: int | None, model_type: str = "rf") -> d
         # 勾了「端侧体积」就是要上板的版本；没勾 = 服务端版本，XGBoost 深度不受端侧编码限制
         "target": "edge" if dataset_spec.get("edge_size") else "server",
         "model_params": mp, "run_name": run, "nas_root": config.NAS_ROOT, "datasets": datasets,
+        **({"auto_tune": dataset_spec["auto_tune"]} if (dataset_spec.get("auto_tune") or {}).get("enabled") else {}),
     }
 
 
@@ -639,6 +640,46 @@ async def run_job(job_id: int) -> None:
                 f.write("\n")
         except Exception as e:  # noqa: BLE001 统计失败不该拦着训练
             log.warning("训练任务 #%d 训练集统计失败: %s", job_id, e)
+
+        # 可选：GPU 自动寻优（默认关闭；开启时先跑两阶段寻优，把最优组合写回 dataset_spec 再正式训练）
+        at_cfg = (job["dataset_spec"].get("auto_tune") or {}) if job["dataset_spec"].get("pipeline") == "v2" else {}
+        if at_cfg.get("enabled"):
+            import sys as _sys
+            spec_rel = os.path.join("tmp", f"train_v2_job{jid if jid is not None else 'manual'}.json")
+            tune_out = os.path.join(config.REPO_ROOT, "tmp", f"auto_tune_job{job_id}.json")
+            _env = {k: v for k, v in os.environ.items() if k != "INFER_FORCE_CPU"}
+            tune_cmd = [_sys.executable, "src/ml/auto_tune.py", "--spec", spec_rel, "--out", tune_out,
+                        "--workers", str(min(12, train_n_jobs())), "--n_jobs", str(train_n_jobs())]
+            with open(_log_path(job_id), "ab") as log_f:
+                tproc = await asyncio.create_subprocess_exec(
+                    *tune_cmd, cwd=config.REPO_ROOT, stdout=log_f, stderr=asyncio.subprocess.STDOUT,
+                    env={**_env, "PYTHONUNBUFFERED": "1", **train_env()},
+                    start_new_session=True,
+                    preexec_fn=_lower_priority,
+                )
+                job["pid"] = tproc.pid
+                _save(job)
+                await tproc.wait()
+            cur = get_job(job_id)
+            if cur and cur.get("status") != STATUS_RUNNING:
+                return
+            if tproc.returncode != 0 or not os.path.isfile(tune_out):
+                raise RuntimeError(f"GPU 自动寻优失败（退出码 {tproc.returncode}），详见日志")
+            with open(tune_out, encoding="utf-8") as f:
+                tune_report = json.load(f)
+            best = tune_report.get("best") or {}
+            if best.get("hz"):
+                job["dataset_spec"]["hz"] = best["hz"]
+            if best.get("window_s"):
+                job["dataset_spec"]["window_s"] = best["window_s"]
+            if best.get("stride_s"):
+                job["dataset_spec"]["stride_s"] = best["stride_s"]
+            job["metrics"] = {**(job.get("metrics") or {}), "auto_tune": tune_report}
+            # 用寻优胜出的最优参数重写 train_v2 spec 并启动正式训练
+            cmd = build_command(job["dataset_spec"], job["model_type"], job["tag"], jid)
+            job["command"] = " ".join(cmd)
+            _save(job)
+
         with open(_log_path(job_id), "ab") as log_f:
             # PYTHONUNBUFFERED：脚本里那几个 python 步骤的输出写进文件时默认是
             # 攒满一块才落盘，网页上看日志就是半天不动、然后一下子蹦出一大截。
@@ -1014,11 +1055,15 @@ def edge_export_inputs(model_path: str) -> tuple[str, str | None]:
     """
     rel = os.path.relpath(os.path.realpath(model_path), os.path.realpath(config.REPO_ROOT))
     parts = rel.split(os.sep)
-    # ML：[..., "results", "processed_X", "16hz_remap_y[_syn]", "rf", "ml_rf.pkl"]
-    # DL：[..., "results", "processed_X", "16hz_remap_y", "dl_cnn_best.pt"]（少一层模型目录）
-    up = 3 if model_path.endswith(".pt") else 4
-    if len(parts) < up or not parts[-up].startswith("processed_"):
-        raise ValueError(f"模型路径不是 train_custom.sh 的产出约定：{model_path}")
+    # ML / v2 DL：[..., "results", "processed_X", "20hz_v2", "cnn|rf|xgb", "dl_cnn_best.pt|ml_*.pkl"] (up=4)
+    # v1 DL：[..., "results", "processed_X", "16hz_remap_y", "dl_cnn_best.pt"] (up=3)
+    up = None
+    for cand_up in (4, 3):
+        if len(parts) >= cand_up and parts[-cand_up].startswith("processed_"):
+            up = cand_up
+            break
+    if up is None:
+        raise ValueError(f"模型路径不是 train_custom.sh / train_v2 的产出约定：{model_path}")
     # results/ 换成 data/（同级）；results_xxx 这种别的根目录一律退回 data/
     head = parts[:-(up + 1)] if parts[-(up + 1):-up] == ["results"] else []
     processed_dir = os.path.join(config.REPO_ROOT, *head, "data", parts[-up])
@@ -1045,8 +1090,8 @@ def export_edge(job_id: int) -> dict:
         raise FileNotFoundError(f"训练任务 #{job_id} 不存在")
     if job.get("status") != STATUS_DONE or not job.get("model_path"):
         raise JobBusy("这一版还没训完，没有模型可导")
-    if (job.get("model_type") or "rf") not in ("rf", "cnn"):
-        raise JobBusy(f"端侧只收随机森林（rf）和 1D-CNN（cnn），这一版是 {job.get('model_type')}")
+    if (job.get("model_type") or "rf") not in ("rf", "cnn", "xgb"):
+        raise JobBusy(f"端侧只收随机森林（rf）、XGBoost（xgb）和 1D-CNN（cnn），这一版是 {job.get('model_type')}")
     script = os.path.join(config.ALGO_TINYML_DIR, "service", "export_train.py")
     if not os.path.exists(script):
         raise FileNotFoundError(
@@ -1136,9 +1181,16 @@ def size_curve(job_id: int, trees: list[int] | None = None, depths: list[int] | 
     return result
 
 
-def edge_bundle(job_id: int, lib_only: bool = False) -> str:
+def edge_bundle(
+    job_id: int,
+    lib_only: bool = False,
+    min_dur_s: float | None = None,
+    min_conf: float | None = None,
+    merge_gap_s: float | None = None,
+) -> str:
     """把这一版的端侧包打成 zip（algo_tinyml export_train.py --bundle），返回 zip 路径。
-    lib_only=True 是编译库版（保密，只有 .a + 头文件，不含源码）。"""
+    lib_only=True 是编译库版（保密，只有 .a + 头文件，不含源码）。
+    支持传入实测调优后的后处理参数（min_dur_s / min_conf / merge_gap_s）直接编入固件包。"""
     import subprocess
     import sys as _sys
 
@@ -1151,9 +1203,15 @@ def edge_bundle(job_id: int, lib_only: bool = False) -> str:
     out_dir = os.path.join(config.JOBS_DIR, "bundles")
     os.makedirs(out_dir, exist_ok=True)
     zip_path = os.path.join(out_dir, f"edge_{model_tag(job_id)}{'_lib' if lib_only else ''}.zip")
-    r = subprocess.run([_sys.executable, script, "--tag", model_tag(job_id), "--bundle", zip_path,
-                        *(["--lib-only"] if lib_only else [])],
-                       capture_output=True, text=True, cwd=config.ALGO_TINYML_DIR, timeout=300)
+    cmd = [_sys.executable, script, "--tag", model_tag(job_id), "--bundle", zip_path,
+           *(["--lib-only"] if lib_only else [])]
+    if min_dur_s is not None and min_dur_s >= 0:
+        cmd += ["--min-dur-s", str(min_dur_s)]
+    if min_conf is not None and min_conf >= 0:
+        cmd += ["--min-conf", str(min_conf)]
+    if merge_gap_s is not None and merge_gap_s > 0:
+        cmd += ["--merge-gap-s", str(merge_gap_s)]
+    r = subprocess.run(cmd, capture_output=True, text=True, cwd=config.ALGO_TINYML_DIR, timeout=300)
     if r.returncode != 0 or not os.path.exists(zip_path):
         raise RuntimeError((r.stdout + r.stderr)[-2000:])
     return zip_path

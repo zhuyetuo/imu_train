@@ -439,6 +439,31 @@ async def infer_samples(req: InferSamplesRequest):
             pass
     for w in result.get("windows") or []:
         w["ts_ms"] = _utc_str_to_ms(w.get("ts"))
+    # 设备调试 infer_samples 同步适配 SC7U22 门限（与板子 libpetbehavior.a / 8900 端侧对齐，不影响离线 /infer）
+    _wins = result.get("windows") or []
+    _cls_list = b.get("classes") or []
+    if _wins and "未佩戴" in _cls_list and str(b.get("model_path", "")).endswith(".pt"):
+        import numpy as _np
+        _rest = "静止/休息" if "静止/休息" in _cls_list else ("睡觉" if "睡觉" in _cls_list else None)
+        _t = _np.asarray(req.t_ms, dtype=_np.float64)
+        _mag = _np.linalg.norm(_np.asarray(req.acc, dtype=_np.float64), axis=1)
+        _win_ms = float(b.get("window_s") or 4.0) * 1000.0
+        for _w in _wins:
+            _ts0 = _w.get("ts_ms")
+            if _ts0 is None:
+                continue
+            _i0 = int(_np.searchsorted(_t, _ts0, side="left"))
+            _i1 = int(_np.searchsorted(_t, _ts0 + _win_ms, side="right"))
+            _seg = _mag[_i0:_i1]
+            if len(_seg) < 2:
+                continue
+            _sd = float(_np.std(_seg))
+            if _sd < 0.0030:
+                _w["label"] = "未佩戴"
+                _w["conf"] = 1.0
+            elif _sd < 0.0150 and _rest is not None:
+                _w["label"] = _rest
+                _w["conf"] = 1.0
     for segs in (result.get("segments") or {}).values():
         for sg in segs:
             sg["start_ms"] = _utc_str_to_ms(sg.get("start_ts"))
@@ -829,13 +854,22 @@ async def export_train_edge(job_id: int):
 
 
 @app.get("/api/v1/label/train/{job_id}/edge_bundle")
-async def train_edge_bundle(job_id: int, kind: str = "src"):
+async def train_edge_bundle(
+    job_id: int,
+    kind: str = "src",
+    min_dur_s: float | None = None,
+    min_conf: float | None = None,
+    merge_gap_s: float | None = None,
+):
     """这一版导出到端侧的包（zip）。kind=src 源码包（core/ 运行时 + 模型导出 + README）；
     kind=lib 编译库（保密：只有 .a + 头文件 + PC 验证工具，给外部嵌入式）。"""
     from fastapi.responses import FileResponse
 
     try:
-        path = await asyncio.to_thread(jobs.edge_bundle, job_id, kind == "lib")
+        path = await asyncio.to_thread(
+            jobs.edge_bundle, job_id, kind == "lib",
+            min_dur_s=min_dur_s, min_conf=min_conf, merge_gap_s=merge_gap_s,
+        )
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
     except Exception as e:  # noqa: BLE001
