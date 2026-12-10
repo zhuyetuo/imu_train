@@ -93,6 +93,12 @@ def load_model(model_name, n_channels, window_size, n_classes, cfg):
     elif model_name == "filternet_m2m":
         from models.filternet_m2m import FilterNetM2M
         return FilterNetM2M(n_channels, window_size, n_classes, cfg["filternet_m2m"])
+    elif model_name == "resnet_bigru":
+        from models.resnet_bigru import ResNetBiGRU
+        return ResNetBiGRU(n_channels, window_size, n_classes, cfg["resnet_bigru"])
+    elif model_name == "conformer":
+        from models.conformer import Conformer1D
+        return Conformer1D(n_channels, window_size, n_classes, cfg["conformer"])
     else:
         raise ValueError(f"未知模型: {model_name}")
 

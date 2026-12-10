@@ -106,19 +106,18 @@ def _load_dl_model(model_path):
             # X: (N, window_size, n_channels) 原始窗口，重力对齐+tilt拼接后、
             # 还没标准化——用训练时的ch_mean/ch_std做同样的z-score
             Xs = (X.astype(np.float32) - ch_mean) / ch_std
-            xb = torch.from_numpy(Xs).permute(0, 2, 1).to(device)  # (N, C, T)
+            bs = 4096 if device.type == "cuda" else max(1, len(Xs))
+            chunks = []
             with torch.no_grad():
-                logits = net(xb)
-                if m2m:
-                    # (N, n_classes, T) 逐帧softmax后按时间维取平均得到窗口级
-                    # 概率——训练时评估用逐帧多数投票选类别，是离散的、没有
-                    # 自然的置信度；这里下游要用置信度做阈值过滤/片段合并，
-                    # 换成连续的时间维平均概率，跟多数投票在大多数情况下
-                    # 结果一致，但能给出一个有意义的置信度数值
-                    probs = F.softmax(logits, dim=1).mean(dim=2)
-                else:
-                    probs = F.softmax(logits, dim=1)
-            probs = probs.cpu().numpy()
+                for i in range(0, len(Xs), bs):
+                    xb = torch.from_numpy(Xs[i:i + bs]).permute(0, 2, 1).to(device)  # (B, C, T)
+                    logits = net(xb)
+                    if m2m:
+                        p_b = F.softmax(logits, dim=1).mean(dim=2)
+                    else:
+                        p_b = F.softmax(logits, dim=1)
+                    chunks.append(p_b.cpu().numpy())
+            probs = np.concatenate(chunks, axis=0) if chunks else np.empty((0, len(dl_meta["classes"])), dtype=np.float32)
             gate = dl_meta.get("motion_gate")
             if gate:
                 probs = _apply_motion_gate(probs, X[:, :, int(gate.get("channel", 2))].astype(np.float64).std(axis=1), gate)
