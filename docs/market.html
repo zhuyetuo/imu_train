@@ -44,6 +44,12 @@
   .use.l{background:var(--panel2);color:var(--muted)} .use.x{background:rgba(255,107,107,.15);color:var(--bad)}
   .refs{display:flex;flex-wrap:wrap;gap:8px}
   .refs a{font-size:13px;padding:2px 9px;border:1px solid var(--line);border-radius:5px}
+  a.ext::after{content:" ↗";font-size:.78em;opacity:.65}
+  .tl li a, table td a{color:var(--accent2);text-decoration:none;border-bottom:1px dashed rgba(124,156,255,.45)}
+  .tl li a:hover, table td a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+  table td b a{color:var(--text);border-bottom:1px solid rgba(255,255,255,.28)}
+  table td b a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+  .src-link{font-size:12px;margin-left:4px;opacity:.88}
   @media (max-width:520px){ .tl{grid-template-columns:1fr} .tl li{grid-template-columns:64px 1fr} h1{font-size:24px} }
 </style>
 </head>
@@ -92,35 +98,35 @@
 
 <h2 id="trend">三代产品</h2>
 <div class="gens">
-  <div class="card" style="border-top:4px solid var(--s2)"><h3 style="color:var(--s2)">第一代 · 定位</h3><p>Tractive · 早期 Whistle · Fi</p><p>GPS + 蜂窝，丢了找得回。</p></div>
+  <div class="card" style="border-top:4px solid var(--s2)"><h3 style="color:var(--s2)">第一代 · 定位</h3><p><a class="ext" href="https://www.tractive.com/" target="_blank" rel="noopener">Tractive</a> · 早期 <a class="ext" href="https://www.whistle.com/" target="_blank" rel="noopener">Whistle</a> · <a class="ext" href="https://tryfi.com/" target="_blank" rel="noopener">Fi</a></p><p>GPS + 蜂窝，丢了找得回。</p></div>
   <span class="arrow">→</span>
-  <div class="card" style="border-top:4px solid var(--s5)"><h3 style="color:var(--s5)">第二代 · 活动量</h3><p>FitBark · Whistle FIT</p><p>计步 / 睡眠 / 卡路里，学人的手环。</p></div>
+  <div class="card" style="border-top:4px solid var(--s5)"><h3 style="color:var(--s5)">第二代 · 活动量</h3><p><a class="ext" href="https://www.fitbark.com/" target="_blank" rel="noopener">FitBark</a> · <a class="ext" href="https://www.whistle.com/" target="_blank" rel="noopener">Whistle FIT</a></p><p>计步 / 睡眠 / 卡路里，学人的手环。</p></div>
   <span class="arrow">→</span>
-  <div class="card now" style="border-top:4px solid var(--s4)"><h3 style="color:var(--s4)">第三代 · 行为与生理 <span class="state ok">现在</span></h3><p>Tractive 2025 · Invoxia · 国内新品</p><p>一颗加速度计读出抓挠、心率和异常，开始接兽医。</p></div>
+  <div class="card now" style="border-top:4px solid var(--s4)"><h3 style="color:var(--s4)">第三代 · 行为与生理 <span class="state ok">现在</span></h3><p><a class="ext" href="https://www.tractive.com/" target="_blank" rel="noopener">Tractive 2025</a> · <a class="ext" href="https://www.invoxia.com/" target="_blank" rel="noopener">Invoxia</a> · <a class="ext" href="https://paaawow.com/" target="_blank" rel="noopener">国内新品</a></p><p>一颗加速度计读出抓挠、心率和异常，开始接兽医。</p></div>
 </div>
 
 <h2 id="history">行业二十年</h2>
 <p class="muted"><span style="color:var(--accent)">■</span> 学术　<span style="color:var(--mid)">■</span> 产业。我们自己项目的历程在 <a href="history.html">来时路</a>。</p>
 <div class="tl">
 <ol>
-  <li><div class="yr">2006</div><div><b>瘙痒监测起点</b><span>活动计第一次把「狗挠了多少」变成客观计数</span></div></li>
-  <li><div class="yr">2007</div><div><b>加速度计进兽医</b><span>活动量成为关节炎、药效评估的终点指标</span></div></li>
-  <li class="i"><div class="yr">2012</div><div><b>三条路线分开</b><span>PetPace 重体征、Whistle 重活动、Tractive 重定位</span></div></li>
-  <li><div class="yr">2013</div><div><b>犬行为识别开始</b><span>惯性数据 + 手工特征 + SVM，分出走跑坐躺</span></div></li>
-  <li class="i"><div class="yr">2013–14</div><div><b>FitBark 众筹</b><span>「狗的 Fitbit」，只做活动量和睡眠</span></div></li>
-  <li class="i"><div class="yr">2016</div><div><b>Mars 收购 Whistle</b><span>数据开始接通兽医体系</span></div></li>
-  <li class="i"><div class="yr">2017–18</div><div><b>Animo 上市</b><span>第一批标出抓挠、吠叫、甩动的消费级产品</span></div></li>
-  <li><div class="yr">2018</div><div><b>第一个公开基线</b><span>Vetrax 抓挠灵敏度 76.9%、特异度 99.7%</span></div></li>
+  <li><div class="yr">2006</div><div><b><a class="ext" href="https://pubmed.ncbi.nlm.nih.gov/16961821/" target="_blank" rel="noopener">瘙痒监测起点</a></b><span>活动计第一次把「狗挠了多少」变成客观计数（Nuttall &amp; McEwan, <i>Vet Dermatol</i>）</span></div></li>
+  <li><div class="yr">2007</div><div><b><a class="ext" href="https://pubmed.ncbi.nlm.nih.gov/17472472/" target="_blank" rel="noopener">加速度计进兽医</a></b><span>活动量成为关节炎、药效评估的终点指标（Hansen et al., <i>AJVR</i>）</span></div></li>
+  <li class="i"><div class="yr">2012</div><div><b>三条路线分开</b><span><a href="https://petpace.com/" target="_blank" rel="noopener">PetPace</a> 重体征、<a href="https://www.whistle.com/" target="_blank" rel="noopener">Whistle</a> 重活动、<a href="https://www.tractive.com/" target="_blank" rel="noopener">Tractive</a> 重定位</span></div></li>
+  <li><div class="yr">2013</div><div><b><a class="ext" href="https://doi.org/10.1371/journal.pone.0077814" target="_blank" rel="noopener">犬行为识别开始</a></b><span>惯性数据 + 手工特征 + SVM，分出走跑坐躺（Gerencsér et al., <i>PLOS ONE</i>）</span></div></li>
+  <li class="i"><div class="yr">2013–14</div><div><b><a class="ext" href="https://www.fitbark.com/" target="_blank" rel="noopener">FitBark 众筹</a></b><span>「狗的 Fitbit」，只做活动量和睡眠</span></div></li>
+  <li class="i"><div class="yr">2016</div><div><b><a class="ext" href="https://www.mars.com/" target="_blank" rel="noopener">Mars</a> 收购 <a class="ext" href="https://www.whistle.com/" target="_blank" rel="noopener">Whistle</a></b><span>数据开始接通 Banfield 兽医体系</span></div></li>
+  <li class="i"><div class="yr">2017–18</div><div><b><a class="ext" href="https://www.surepetcare.com/" target="_blank" rel="noopener">Animo 上市</a></b><span>第一批标出抓挠、吠叫、甩动的消费级产品（<a href="https://www.preprints.org/manuscript/202306.0301" target="_blank" rel="noopener">验证预印本</a>）</span></div></li>
+  <li><div class="yr">2018</div><div><b><a class="ext" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5883579" target="_blank" rel="noopener">第一个公开基线</a></b><span>Vetrax 抓挠灵敏度 76.9%、特异度 99.7%（Griffies et al., <i>BMC Vet Res</i>）</span></div></li>
 </ol>
 <ol>
-  <li class="i"><div class="yr">2019</div><div><b>Pet Insight 启动</b><span>数万只狗长期佩戴，行为关联就诊记录</span></div></li>
-  <li><div class="yr">2021</div><div><b>Whistle 深度学习</b><span>5000+ 段视频、1100 万狗·天真实世界验证</span></div></li>
-  <li><div class="yr">2021–22</div><div><b>公开六轴数据集</b><span>45 只狗 7 种行为：项圈 75%、胸背 91%</span></div></li>
-  <li class="i"><div class="yr">2022–24</div><div><b>Minitailz</b><span>项圈上测静息心率和呼吸</span></div></li>
-  <li><div class="yr">2023–24</div><div><b>BEBE 基准</b><span>自监督预训练胜出，标注少时收益最大</span></div></li>
-  <li class="i"><div class="yr">2025</div><div><b>定位厂转向健康</b><span>Tractive、Fi 先后加上心率和行为识别</span></div></li>
-  <li class="i"><div class="yr">2025.07</div><div><b>Whistle 宣布停服</b><span>8 月停服，用户并入 Tractive，先行者出局</span></div></li>
-  <li class="i"><div class="yr">2026</div><div><b>国内转向行为</b><span>情绪识别、健康日记成为新卖点</span></div></li>
+  <li class="i"><div class="yr">2019</div><div><b><a class="ext" href="https://www.waltham.com/" target="_blank" rel="noopener">Pet Insight 启动</a></b><span>数万只狗长期佩戴，行为关联兽医就诊记录（Mars / Waltham）</span></div></li>
+  <li><div class="yr">2021</div><div><b><a class="ext" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8228965" target="_blank" rel="noopener">Whistle 深度学习</a></b><span>5000+ 段视频、1100 万狗·天真实世界验证（Chambers et al. · <a href="https://zenodo.org/records/4836665" target="_blank" rel="noopener">演示数据</a>）</span></div></li>
+  <li><div class="yr">2021–22</div><div><b><a class="ext" href="https://doi.org/10.1016/j.applanim.2021.105393" target="_blank" rel="noopener">公开六轴数据集</a></b><span>45 只狗 7 种行为：项圈 75%、胸背 91%（<a href="https://data.mendeley.com/datasets/vxhx934tbn/3" target="_blank" rel="noopener">Vehkaoja 数据集</a>）</span></div></li>
+  <li class="i"><div class="yr">2022–24</div><div><b><a class="ext" href="https://www.invoxia.com/" target="_blank" rel="noopener">Minitailz</a></b><span>项圈上测静息心率和呼吸（<a href="https://www.macrumors.com/2024/01/08/ces-2024-invoxia-minitailz/" target="_blank" rel="noopener">CES 2024</a>）</span></div></li>
+  <li><div class="yr">2023–24</div><div><b><a class="ext" href="https://arxiv.org/abs/2305.10740" target="_blank" rel="noopener">BEBE 基准</a></b><span>自监督预训练胜出，标注少时收益最大（<a href="https://github.com/earthspecies/BEBE" target="_blank" rel="noopener">GitHub</a>）</span></div></li>
+  <li class="i"><div class="yr">2025</div><div><b>定位厂转向健康</b><span><a href="https://www.tractive.com/" target="_blank" rel="noopener">Tractive</a>、<a href="https://9to5google.com/2025/06/02/fi-launches-series-3-plus-collar/" target="_blank" rel="noopener">Fi Series 3+</a> 先后加上心率和行为识别</span></div></li>
+  <li class="i"><div class="yr">2025.07</div><div><b><a class="ext" href="https://www.engadget.com/wearables/whistle-pet-trackers-are-shutting-down-next-month-212828325.html" target="_blank" rel="noopener">Whistle 宣布停服</a></b><span>8 月停服，用户并入 <a href="https://www.tractive.com/" target="_blank" rel="noopener">Tractive</a>，先行者出局</span></div></li>
+  <li class="i"><div class="yr">2026</div><div><b>国内转向行为</b><span>情绪识别、健康日记成为新卖点（<a href="https://m.tech.china.com/articles/20260310/202603101822019.html" target="_blank" rel="noopener">市场报道</a> · <a href="https://news.pedaily.cn/20260821/136880.shtml" target="_blank" rel="noopener">融资动态</a>）</span></div></li>
 </ol>
 </div>
 
@@ -128,16 +134,16 @@
 <p class="muted">精度多为厂商自报，口径各不相同，只看方向。<span class="tag">公开</span> 是厂商或论文写明的；<span class="tag inf">推断</span> 是根据硬件和功能推的，没有官方证实。</p>
 <div class="scroll"><table>
 <tr><th>产品</th><th>识别 / 指标</th><th>技术做法</th><th>公开精度</th><th>商业模式 / 状态</th></tr>
-<tr><td><b>Whistle</b><br><span class="muted">三轴 · Mars Petcare</span></td><td>吃 / 喝 / 舔 / 挠 / 蹭 / 睡眠</td><td><span class="tag">深度学习 · 单项圈</span><span class="tag inf">云端推理为主</span></td><td>挠 ~0.87 灵敏<br>吃 0.988 / 喝 0.949</td><td><span class="state bad">已停服</span> 2025-08，并入 Tractive</td></tr>
-<tr><td><b>Fi Series 3+</b><br><span class="muted">加速度 + GPS</span></td><td>吠叫 / 舔 / 挠 / 吃 / 喝</td><td><span class="tag">AI 行为识别</span><span class="tag inf">端侧特征 + 云端分类</span></td><td>行为变化 80%（自报）</td><td>订阅约 $14/月</td></tr>
-<tr><td><b>Tractive DOG 6</b><br><span class="muted">加速度 + GPS</span></td><td>活动 / 睡眠 / 心率 / 呼吸</td><td><span class="tag">2025 加心率呼吸</span><span class="tag inf">静止时测心冲击</span></td><td>没见到公开验证</td><td>订阅；收编 Whistle</td></tr>
-<tr><td><b>Invoxia Minitailz</b><br><span class="muted">运动传感器（也有雷达的说法）</span></td><td>静息心率 / 呼吸 / 心律异常</td><td><span class="tag">运动传感器 + 深度学习</span></td><td>心率 99% / 呼吸 97%（报道）</td><td>$99 + $8.3/月</td></tr>
-<tr><td><b>PetPace 2.0</b><br><span class="muted">加速度 + 温度 + 心率</span></td><td>HRV / 呼吸 / 体温 / 疼痛评分</td><td><span class="tag">对标 Holter 验证</span></td><td>数字分散、量少</td><td>面向兽医，B2B2C</td></tr>
-<tr><td><b>Maven</b><br><span class="muted">夹在原项圈上的传感器</span></td><td>心率 / 呼吸 / 瘙痒 / 饮水</td><td><span class="tag">兽医远程监护</span><span class="tag inf">云端模型</span></td><td>没见到公开验证</td><td>$13.99/月，兽医渠道</td></tr>
-<tr><td><b>Sure Petcare Animo</b><br><span class="muted">三轴，无 GPS</span></td><td>抓挠 / 吠叫 / 甩动 / 睡眠</td><td><span class="tag inf">特征 + 浅层模型</span></td><td>无；吠叫漏检多</td><td>一次买断</td></tr>
-<tr><td><b>Halo Collar 4</b><br><span class="muted">GPS + 加速度</span></td><td>虚拟围栏 / 训练 / 活动</td><td><span class="tag">围栏 + 训练是核心</span><span class="tag inf">健康数据很浅</span></td><td>—</td><td>高价硬件 + 订阅</td></tr>
-<tr><td><b>国内新品</b><br><span class="muted">PAAAWOW · 娲宝等</span></td><td>行为 / 情绪 / 训练引导</td><td><span class="tag">大模型做解读</span><span class="tag inf">识别层未公开</span></td><td>没见到公开数字</td><td>硬件 + App，先出海众筹</td></tr>
-<tr class="ours"><td><b>我们</b><br><span class="muted">GR5515 / GR5513 · 3 或 6 轴</span></td><td>抓挠 / 甩头抖身 / 未佩戴 / 静止 + 皮肤评估</td><td><span class="tag">int8 CNN 端侧</span><span class="tag">动作门 + Viterbi</span><span class="tag">按片段评估</span></td><td>片段命中 88.3%<br>查准 90.2% · 0.59 误报/h</td><td>端侧推理 · 大模型 237 KB / 小模型 64 KB</td></tr>
+<tr><td><b><a class="ext" href="https://www.whistle.com/" target="_blank" rel="noopener">Whistle</a></b><br><span class="muted">三轴 · <a href="https://www.mars.com/" target="_blank" rel="noopener">Mars Petcare</a></span></td><td>吃 / 喝 / 舔 / 挠 / 蹭 / 睡眠</td><td><span class="tag">深度学习 · 单项圈</span><span class="tag inf">云端推理为主</span></td><td>挠 ~0.87 灵敏<br>吃 0.988 / 喝 0.949 <a class="src-link ext" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8228965" target="_blank" rel="noopener">论文</a></td><td><span class="state bad">已停服</span> <a href="https://www.engadget.com/wearables/whistle-pet-trackers-are-shutting-down-next-month-212828325.html" target="_blank" rel="noopener">2025-08 停服</a>，并入 <a href="https://www.tractive.com/" target="_blank" rel="noopener">Tractive</a></td></tr>
+<tr><td><b><a class="ext" href="https://tryfi.com/" target="_blank" rel="noopener">Fi Series 3+</a></b><br><span class="muted">加速度 + GPS · <a href="https://shop.tryfi.com/" target="_blank" rel="noopener">商城</a></span></td><td>吠叫 / 舔 / 挠 / 吃 / 喝</td><td><span class="tag">AI 行为识别</span><span class="tag inf">端侧特征 + 云端分类</span></td><td>行为变化 80%（自报 <a class="src-link ext" href="https://9to5google.com/2025/06/02/fi-launches-series-3-plus-collar/" target="_blank" rel="noopener">发布报道</a>）</td><td>订阅约 $14/月</td></tr>
+<tr><td><b><a class="ext" href="https://www.tractive.com/" target="_blank" rel="noopener">Tractive DOG 6</a></b><br><span class="muted">加速度 + GPS · <a href="https://en.wikipedia.org/wiki/Tractive" target="_blank" rel="noopener">Wiki</a></span></td><td>活动 / 睡眠 / 心率 / 呼吸</td><td><span class="tag">2025 加心率呼吸</span><span class="tag inf">静止时测心冲击</span></td><td>没见到公开验证</td><td>订阅；收编 Whistle</td></tr>
+<tr><td><b><a class="ext" href="https://www.invoxia.com/" target="_blank" rel="noopener">Invoxia Minitailz</a></b><br><span class="muted">运动传感器（也有雷达的说法）</span></td><td>静息心率 / 呼吸 / 心律异常</td><td><span class="tag">运动传感器 + 深度学习</span></td><td>心率 99% / 呼吸 97%（<a href="https://www.invoxia.com/blog/petcare/assessing-the-accuracy-of-the-invoxia-smart-dog-collar-on-a-large-scale-dataset/" target="_blank" rel="noopener">官方说明</a> · <a href="https://www.macrumors.com/2024/01/08/ces-2024-invoxia-minitailz/" target="_blank" rel="noopener">CES</a>）</td><td>$99 + $8.3/月</td></tr>
+<tr><td><b><a class="ext" href="https://petpace.com/" target="_blank" rel="noopener">PetPace 2.0</a></b><br><span class="muted">加速度 + 温度 + 心率</span></td><td>HRV / 呼吸 / 体温 / 疼痛评分</td><td><span class="tag">对标 Holter 验证</span> <a class="src-link ext" href="https://doi.org/10.1016/j.jvc.2024.11.002" target="_blank" rel="noopener">2024论文</a></td><td>数字分散、量少（<a href="https://doi.org/10.1016/j.tvjl.2018.05.011" target="_blank" rel="noopener">2018论文</a> · <a href="https://www.dvm360.com/view/vet-grade-ai-powered-dog-collar" target="_blank" rel="noopener">dvm360</a>）</td><td>面向兽医，B2B2C</td></tr>
+<tr><td><b><a class="ext" href="https://maven.pet/dog-health-tracker/" target="_blank" rel="noopener">Maven</a></b><br><span class="muted">夹在原项圈上的传感器</span></td><td>心率 / 呼吸 / 瘙痒 / 饮水</td><td><span class="tag">兽医远程监护</span><span class="tag inf">云端模型</span></td><td>没见到公开验证</td><td>$13.99/月，兽医渠道</td></tr>
+<tr><td><b><a class="ext" href="https://www.surepetcare.com/" target="_blank" rel="noopener">Sure Petcare Animo</a></b><br><span class="muted">三轴，无 GPS</span></td><td>抓挠 / 吠叫 / 甩动 / 睡眠</td><td><span class="tag inf">特征 + 浅层模型</span></td><td>无；吠叫漏检多（<a href="https://www.preprints.org/manuscript/202306.0301" target="_blank" rel="noopener">2023 预印本</a>）</td><td>一次买断</td></tr>
+<tr><td><b><a class="ext" href="https://halocollar.com/" target="_blank" rel="noopener">Halo Collar 4</a></b><br><span class="muted">GPS + 加速度</span></td><td>虚拟围栏 / 训练 / 活动</td><td><span class="tag">围栏 + 训练是核心</span><span class="tag inf">健康数据很浅</span></td><td>—</td><td>高价硬件 + 订阅</td></tr>
+<tr><td><b>国内新品</b><br><span class="muted"><a class="ext" href="https://paaawow.com/" target="_blank" rel="noopener">PAAAWOW</a> · <a href="https://www.kickstarter.com/projects/paaawow/paaawow-a-stylish-ai-powered-pet-collar" target="_blank" rel="noopener">众筹</a> · 娲宝（<a href="https://m.tech.china.com/articles/20260310/202603101822019.html" target="_blank" rel="noopener">报道</a>）</span></td><td>行为 / 情绪 / 训练引导</td><td><span class="tag">大模型做解读</span><span class="tag inf">识别层未公开</span></td><td>没见到公开数字</td><td>硬件 + App，先出海众筹（<a href="https://news.pedaily.cn/20260821/136880.shtml" target="_blank" rel="noopener">融资</a>）</td></tr>
+<tr class="ours"><td><b><a href="behavior.html">我们</a></b><br><span class="muted">GR5515 / GR5513 · 3 或 6 轴</span></td><td>抓挠 / 甩头抖身 / 未佩戴 / 静止 + <a href="skin.html">皮肤评估</a></td><td><span class="tag">int8 CNN 端侧</span><span class="tag">动作门 + Viterbi</span><span class="tag">按片段评估</span></td><td>片段命中 88.3%<br>查准 90.2% · 0.59 误报/h</td><td>端侧推理 · 大模型 237 KB / 小模型 64 KB</td></tr>
 </table></div>
 <div class="note">我们的数字是 2026-11-18 的正式模型（6 轴，按天 × 项圈分组 5 折），负例时长 692 小时。之前首页写的 91.8% / 4–5 次每小时是在 58 小时负例上算的，负例多了 12 倍以后误报降到 0.59 次/小时、命中低了约 3 个点，两组数不能直接比。跟 Whistle / Vetrax 的逐项对比见 <a href="landscape.html#compare">业界进展 · 我们和他们比</a>。</div>
 
@@ -162,6 +168,13 @@
 
 <h2 id="refs">参考资料</h2>
 <div class="refs">
+  <a href="https://pubmed.ncbi.nlm.nih.gov/16961821/" target="_blank" rel="noopener">Nuttall &amp; McEwan 2006, Vet Dermatol</a>
+  <a href="https://pubmed.ncbi.nlm.nih.gov/17472472/" target="_blank" rel="noopener">Hansen 2007, AJVR</a>
+  <a href="https://doi.org/10.1371/journal.pone.0077814" target="_blank" rel="noopener">Gerencsér 2013, PLOS ONE</a>
+  <a href="https://doi.org/10.1016/j.applanim.2021.105393" target="_blank" rel="noopener">Kumpulainen 2021, Appl Anim Behav Sci</a>
+  <a href="https://doi.org/10.1016/j.dib.2022.107822" target="_blank" rel="noopener">Vehkaoja 2022, Data in Brief (DOI)</a>
+  <a href="https://doi.org/10.1016/j.jvc.2024.11.002" target="_blank" rel="noopener">PetPace Holter 验证 2024, J Vet Cardiol</a>
+  <a href="https://doi.org/10.1016/j.tvjl.2018.05.011" target="_blank" rel="noopener">PetPace 活动量验证 2018, Vet J</a>
   <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8228965" target="_blank" rel="noopener">Chambers 2021, Animals</a>
   <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5883579" target="_blank" rel="noopener">Griffies 2018, BMC Vet Res</a>
   <a href="https://data.mendeley.com/datasets/vxhx934tbn/3" target="_blank" rel="noopener">Vehkaoja 2022, Data in Brief</a>
