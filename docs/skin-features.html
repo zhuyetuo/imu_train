@@ -79,9 +79,9 @@
 <p class="muted" style="font-size:13px">注：对外文案只表述「行为变化 / 建议关注或咨询兽医」，不做医疗「诊断」声明。</p>
 
 <h2 id="features">二、模型到底看了哪些特征？（4 大类 · 共 16 维）</h2>
-<p class="muted">模型不是简单地「数今天挠了几次就一刀切」，而是从 <b>深睡夜间</b>、<b>抓挠强度</b>、<b>个人与群体趋势</b>、<b>佩戴完整性</b> 4 个维度综合判断，最大程度抵抗白天玩耍/走路带来的误报。</p>
+<p class="muted">模型不是简单地「数今天挠了几次就一刀切」，而是从 <b>深睡夜间</b>、<b>抓挠强度</b>、<b>个人与群体趋势</b>、<b>佩戴完整性</b> 4 个维度综合判断，最大程度抵抗白天玩耍/走路带来的误报。<b>注：各特征权重并非人工写死，而是由 ML 模型在兽医真值数据上自动学习分配，随后续补充数据重训会动态优化。</b></p>
 
-<div class="grp-title"><span class="pill core">第一类 · 最核心（权重占 45%–60%）</span> 深睡与夜间特异特征</div>
+<div class="grp-title"><span class="pill core">第一类 · 模型自动学出贡献最高（当前实测 45%–60%）</span> 深睡与夜间特异特征</div>
 <div class="scroll"><table class="ftable">
 <tr><th style="width:170px">特征名称</th><th style="width:180px">字段名</th><th>怎么计算的</th><th>为什么关键（产品/临床意义）</th></tr>
 <tr><td><b>凌晨深睡抓挠</b></td><td><code>deep_night_rate</code></td><td>凌晨 00:00–05:00 每小时抓挠次数</td><td><b>抗白天误报最强指标</b>：凌晨狗基本在深睡，不会跑跳玩闹；此时仍频繁抓挠，几乎一定是真皮肤瘙痒。</td></tr>
@@ -143,7 +143,7 @@
     <div class="bar-row"><span>断联桥接连抓天数</span><div class="bar-track"><div class="bar-fill warm" style="width:10%"></div></div><span class="bar-val">3.4%</span></div>
   </div>
 </div>
-<div class="note">可以看到：无论哪一版模型，<b>「夜间 / 凌晨深睡 / 静息态打断睡眠」三大睡眠相关特征合计都占了约 45%–60% 的核心决策权重</b>，其次是「单次平均/最长时长」和「3天平滑/个人基线倍率」。</div>
+<div class="note">可以看到：无论哪一版模型，<b>「夜间 / 凌晨深睡 / 静息态打断睡眠」三大睡眠相关特征都被模型自动学出了约 45%–60% 的最高决策贡献</b>，其次是「单次平均/最长时长」和「3天平滑/个人基线倍率」。</div>
 
 <h2 id="guards">四、工程兜底与可解释性设计</h2>
 <div class="rules">
