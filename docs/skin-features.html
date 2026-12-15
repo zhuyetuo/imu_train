@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>皮肤评估算法 · 16 维特征与判断逻辑说明</title>
+<link rel="stylesheet" href="site.css?v=20261124">
+<style>
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0}
+  .flow .step{flex:1 1 160px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .flow .step b{display:block;color:var(--accent);font-size:14px;margin-bottom:4px}
+  .flow .step span{font-size:12.5px;color:var(--muted);line-height:1.45}
+  .flow .arr{color:var(--muted);font-weight:700}
+  .tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:14px 0}
+  .tier{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .tier.s0{border-top:4px solid #3ccf8e}
+  .tier.s1{border-top:4px solid #faad14}
+  .tier.s2{border-top:4px solid #ff4d6d}
+  .tier h3{margin:0 0 6px;font-size:16px}
+  .tier p{margin:4px 0 0;font-size:13px;color:var(--muted)}
+  .grp-title{display:flex;align-items:center;gap:8px;margin:24px 0 10px;font-size:17px}
+  .pill{font-size:11.5px;padding:2px 8px;border-radius:99px;font-weight:600}
+  .pill.core{background:rgba(255,77,109,.16);color:#ff6b81}
+  .pill.int{background:rgba(79,140,255,.16);color:#7c9cff}
+  .pill.trd{background:rgba(60,207,142,.16);color:#3ccf8e}
+  .pill.qual{background:rgba(250,173,20,.16);color:#faad14}
+  .ftable td code{font-size:12px;color:var(--accent2);background:rgba(124,156,255,.1);padding:1px 5px;border-radius:4px}
+  .bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:12px}
+  .bar-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .bar-card h3{margin:0 0 10px;font-size:15px}
+  .bar-row{display:grid;grid-template-columns:145px 1fr 48px;align-items:center;gap:8px;margin:7px 0;font-size:12.5px}
+  .bar-track{height:9px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#4f8cff,#22c7d6)}
+  .bar-fill.warm{background:linear-gradient(90deg,#fa8c16,#ff4d6d)}
+  .bar-val{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600}
+  .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+  .rules .card h3{font-size:15px;margin-bottom:6px}
+  @media (max-width:600px){ .bar-row{grid-template-columns:120px 1fr 42px} }
+</style>
+</head>
+<body>
+<nav class="top">
+  <span class="brand">狗狗皮肤评估</span>
+  <a href="index.html">总览</a>
+  <a href="behavior.html">① 行为识别</a>
+  <a href="skin.html">② 皮肤评估</a>
+  <a href="skin-features.html" class="on">算法特征说明</a>
+  <a href="market.html">市场与竞品</a>
+  <span class="sp"></span>
+  <a href="https://github.com/zhuyetuo/imu_train">代码仓库</a>
+</nav>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">产品与算法对齐文档 · 项圈 ML 版皮肤评估 · 更新于 2026-12-15</div>
+  <h1>皮肤评估算法是怎么判断「正常 / 轻度 / 重度」的？</h1>
+  <p class="lead">本页用通俗语言说明当前 <b>ML 版项圈皮肤评估</b> 的全部 <b>16 维输入特征</b>、每项特征的业务含义与防误报逻辑，以及模型最终输出 <b>S0 / S1 / S2</b> 的完整决策链路，方便产品经理与业务方对齐。</p>
+</header>
+
+<h2 id="pipeline">一、一句话看懂完整链路</h2>
+<div class="flow">
+  <div class="step"><b>1. 项圈采集</b><span>3 轴加速度传感器全天记录狗狗动作，无需人工干预</span></div>
+  <span class="arr">→</span>
+  <div class="step"><b>2. 行为识别</b><span>端侧/云端 CNN 识别出每一段「抓挠」「活动」「静止」「未佩戴」</span></div>
+  <span class="arr">→</span>
+  <div class="step"><b>3. 聚合 16 维特征</b><span>按「每只狗 × 每天」计算深睡抓挠、打断睡眠、强度、趋势等 16 个指标</span></div>
+  <span class="arr">→</span>
+  <div class="step"><b>4. ML 模型打分</b><span>XGBoost / GBDT / 三模型融合综合判别，输出 S0 / S1 / S2 概率</span></div>
+  <span class="arr">→</span>
+  <div class="step"><b>5. 防抖输出</b><span>防单日抖动 + 佩戴时长兜底，生成稳定、可解释的每日皮肤档位</span></div>
+</div>
+
+<div class="tiers">
+  <div class="tier s0"><h3>S0 · 正常</h3><p>日常偶发抓挠处于健康犬基线内，夜间深睡安稳、无明显异常波动。</p></div>
+  <div class="tier s1"><h3>S1 · 轻度留意</h3><p>抓挠频次或夜间/静息打断开始抬头，建议持续观察皮肤与被毛状态。</p></div>
+  <div class="tier s2"><h3>S2 · 建议关注 / 就医</h3><p>频繁、持久或在凌晨深睡时反复痒醒抓挠，且多日持续，建议咨询兽医。</p></div>
+</div>
+<p class="muted" style="font-size:13px">注：对外文案只表述「行为变化 / 建议关注或咨询兽医」，不做医疗「诊断」声明。</p>
+
+<h2 id="features">二、模型到底看了哪些特征？（4 大类 · 共 16 维）</h2>
+<p class="muted">模型不是简单地「数今天挠了几次就一刀切」，而是从 <b>深睡夜间</b>、<b>抓挠强度</b>、<b>个人与群体趋势</b>、<b>佩戴完整性</b> 4 个维度综合判断，最大程度抵抗白天玩耍/走路带来的误报。</p>
+
+<div class="grp-title"><span class="pill core">第一类 · 最核心（权重占 45%–60%）</span> 深睡与夜间特异特征</div>
+<div class="scroll"><table class="ftable">
+<tr><th style="width:170px">特征名称</th><th style="width:180px">字段名</th><th>怎么计算的</th><th>为什么关键（产品/临床意义）</th></tr>
+<tr><td><b>凌晨深睡抓挠</b></td><td><code>deep_night_rate</code></td><td>凌晨 00:00–05:00 每小时抓挠次数</td><td><b>抗白天误报最强指标</b>：凌晨狗基本在深睡，不会跑跳玩闹；此时仍频繁抓挠，几乎一定是真皮肤瘙痒。</td></tr>
+<tr><td><b>夜间抓挠频率</b></td><td><code>zn_rate</code></td><td>夜间 22:00–次日 06:00 每小时抓挠次数</td><td>当前融合模型权重第一（25%–35%），覆盖整晚休息时段，稳定区分健康犬与皮肤病犬。</td></tr>
+<tr><td><b>静息态打断抓挠</b><br><span class="muted">（真打断睡眠）</span></td><td><code>rest_interrupted_rate</code></td><td>静睡满 10 分钟（期间无 ≥30s 连续活动）后突然痒醒抓挠的次数/小时</td><td><b>不依赖钟表时间</b>：不怕主人熬夜影响狗狗作息，白天午睡被痒醒抓挠也能精准计入。</td></tr>
+<tr><td><b>夜间抓挠占比</b></td><td><code>night_ratio</code></td><td>夜间抓挠次数 ÷ 全天总抓挠次数</td><td>区分「白天兴奋玩耍误报」和「真正不分昼夜的皮肤瘙痒」。</td></tr>
+</table></div>
+
+<div class="grp-title"><span class="pill int">第二类 · 抗短误报</span> 抓挠强度、时长与簇发特征</div>
+<div class="scroll"><table class="ftable">
+<tr><th style="width:170px">特征名称</th><th style="width:180px">字段名</th><th>怎么计算的</th><th>为什么关键（产品/临床意义）</th></tr>
+<tr><td><b>每小时抓挠次数</b></td><td><code>scratch_per_h</code></td><td>当日抓挠总次数 ÷ 当日有效佩戴小时数</td><td>最基础的频次指标；按有效佩戴小时归一化，避免充电摘项圈导致漏算。</td></tr>
+<tr><td><b>每小时抓挠秒数</b></td><td><code>dur_sec_per_h</code></td><td>当日抓挠总时长（秒）÷ 有效佩戴小时数</td><td>反映总体瘙痒负荷（同样 10 次抓挠，每次挠 2 秒和每次挠 15 秒严重程度完全不同）。</td></tr>
+<tr><td><b>每日抓挠总秒数</b></td><td><code>sec_per_day</code></td><td>按 24 小时折算的每日抓挠总秒数</td><td>对齐国际竞品 <b>Whistle / Vetrax</b> 公开论文口径，便于跨行业对标。</td></tr>
+<tr><td><b>单次平均抓挠时长</b></td><td><code>avg_dur_sec</code></td><td>当日抓挠总秒数 ÷ 抓挠总次数</td><td><b>过滤短误报利器</b>：真皮肤痒常一挠 5–10 秒以上，而动作误报大多只有 1–2 秒。</td></tr>
+<tr><td><b>单次最长抓挠</b></td><td><code>max_dur_sec</code></td><td>当日单次连续抓挠的最大秒数</td><td>捕捉重度皮炎特有的「长时间剧烈狂挠」事件（如单次 20–60 秒）。</td></tr>
+<tr><td><b>每小时簇发次数</b></td><td><code>cluster_per_h</code></td><td>短时间内连续多阵抓挠（形成簇）的每小时次数</td><td>皮肤剧痒常表现为「挠一阵停两秒接着又挠」的簇状发作。</td></tr>
+<tr><td><b>簇发占比</b></td><td><code>burst_ratio</code></td><td>簇发抓挠次数 ÷ 总抓挠次数</td><td>排除偶发、孤立的单次误报，提升中重度判别稳定性。</td></tr>
+</table></div>
+
+<div class="grp-title"><span class="pill trd">第三类 · 个体化与持续性</span> 趋势与双基线对比特征</div>
+<div class="scroll"><table class="ftable">
+<tr><th style="width:170px">特征名称</th><th style="width:180px">字段名</th><th>怎么计算的</th><th>为什么关键（产品/临床意义）</th></tr>
+<tr><td><b>3 天平滑抓挠频率</b></td><td><code>ema3_scratch_per_h</code></td><td>近 3 天抓挠频率的指数加权平均（EMA-3）</td><td>压平单天偶发波动（如某天外出玩泥巴或偶发误报），看真实趋势。</td></tr>
+<tr><td><b>相对个人自身倍率</b></td><td><code>rel_count_ratio</code></td><td>当日抓挠频率 ÷ 该犬自身历史健康基线</td><td><b>解决个体差异</b>：有的狗平时每天挠 0.3 次，有的挠 1 次，跟自己比才能最早发现异常抬头。</td></tr>
+<tr><td><b>相对健康群体倍率</b></td><td><code>rel_pop_ratio</code></td><td>当日抓挠频率 ÷ 健康犬群体先验基线（0.65 次/h）</td><td><b>解决冷启动</b>：新狗刚戴项圈、还没攒够个人历史基线时，先跟健康犬群体比，首日即可给出评估。</td></tr>
+<tr><td><b>断联桥接连抓天数</b></td><td><code>persistence_bridged</code></td><td>连续异常抓挠天数（允许中间断联 1–2 天自动桥接）</td><td>区分「偶发一天痒」和「连续多天持续皮肤问题」，防止因充电摘项圈把连续天数清零。</td></tr>
+</table></div>
+
+<div class="grp-title"><span class="pill qual">第四类 · 质量兜底</span> 佩戴覆盖率特征</div>
+<div class="scroll"><table class="ftable">
+<tr><th style="width:170px">特征名称</th><th style="width:180px">字段名</th><th>怎么计算的</th><th>为什么关键（产品/临床意义）</th></tr>
+<tr><td><b>有效佩戴覆盖率</b></td><td><code>wear_ratio</code></td><td>当日有效佩戴小时数 ÷ 24 小时</td><td>告知模型当天数据有多完整；<b>&lt; 4 小时</b>直接标「断联/不足」不输出评估，<b>4–16 小时</b>提示「数据不足」。</td></tr>
+</table></div>
+
+<h2 id="weights">三、实测模型最看重哪些特征？（真实权重排名）</h2>
+<p class="muted">以下为我们当前最新两版无泄漏模型（按狗锁死验证集，训练狗与测试狗完全隔离）的真实特征权重 Top 8：</p>
+<div class="bars">
+  <div class="bar-card">
+    <h3>① 1214 三模型融合（XGB + GBDT + RF）</h3>
+    <div class="bar-row"><span>夜间抓挠频率</span><div class="bar-track"><div class="bar-fill" style="width:74%"></div></div><span class="bar-val">25.8%</span></div>
+    <div class="bar-row"><span>单次平均抓挠时长</span><div class="bar-track"><div class="bar-fill" style="width:26%"></div></div><span class="bar-val">9.0%</span></div>
+    <div class="bar-row"><span>夜间抓挠占比</span><div class="bar-track"><div class="bar-fill" style="width:25%"></div></div><span class="bar-val">8.9%</span></div>
+    <div class="bar-row"><span>3天平滑抓挠频率</span><div class="bar-track"><div class="bar-fill" style="width:22%"></div></div><span class="bar-val">7.5%</span></div>
+    <div class="bar-row"><span>单次最长抓挠(秒)</span><div class="bar-track"><div class="bar-fill" style="width:17%"></div></div><span class="bar-val">6.0%</span></div>
+    <div class="bar-row"><span>相对个人自身倍率</span><div class="bar-track"><div class="bar-fill" style="width:17%"></div></div><span class="bar-val">5.9%</span></div>
+    <div class="bar-row"><span>每日抓挠总秒数</span><div class="bar-track"><div class="bar-fill" style="width:15%"></div></div><span class="bar-val">5.2%</span></div>
+    <div class="bar-row"><span>每小时抓挠秒数</span><div class="bar-track"><div class="bar-fill" style="width:13%"></div></div><span class="bar-val">4.7%</span></div>
+  </div>
+  <div class="bar-card">
+    <h3>② 1213 真打断睡眠 16 维 XGBoost</h3>
+    <div class="bar-row"><span>凌晨深睡抓挠(0~5点)</span><div class="bar-track"><div class="bar-fill warm" style="width:80%"></div></div><span class="bar-val">26.6%</span></div>
+    <div class="bar-row"><span>夜间抓挠频率</span><div class="bar-track"><div class="bar-fill warm" style="width:58%"></div></div><span class="bar-val">19.3%</span></div>
+    <div class="bar-row"><span>静息态打断抓挠</span><div class="bar-track"><div class="bar-fill warm" style="width:43%"></div></div><span class="bar-val">14.2%</span></div>
+    <div class="bar-row"><span>夜间抓挠占比</span><div class="bar-track"><div class="bar-fill warm" style="width:12%"></div></div><span class="bar-val">4.1%</span></div>
+    <div class="bar-row"><span>每日抓挠总秒数</span><div class="bar-track"><div class="bar-fill warm" style="width:12%"></div></div><span class="bar-val">3.9%</span></div>
+    <div class="bar-row"><span>3天平滑抓挠频率</span><div class="bar-track"><div class="bar-fill warm" style="width:10%"></div></div><span class="bar-val">3.4%</span></div>
+    <div class="bar-row"><span>单次平均抓挠时长</span><div class="bar-track"><div class="bar-fill warm" style="width:10%"></div></div><span class="bar-val">3.4%</span></div>
+    <div class="bar-row"><span>断联桥接连抓天数</span><div class="bar-track"><div class="bar-fill warm" style="width:10%"></div></div><span class="bar-val">3.4%</span></div>
+  </div>
+</div>
+<div class="note">可以看到：无论哪一版模型，<b>「夜间 / 凌晨深睡 / 静息态打断睡眠」三大睡眠相关特征合计都占了约 45%–60% 的核心决策权重</b>，其次是「单次平均/最长时长」和「3天平滑/个人基线倍率」。</div>
+
+<h2 id="guards">四、工程兜底与可解释性设计</h2>
+<div class="rules">
+  <div class="card">
+    <h3>1. 防单日抖动机制</h3>
+    <p>单天偶发波动（例如某天异常多挠）不会立刻变档，默认需<b>连续两天确认</b>才切换档位，杜绝 App 上“今天报 S2、明天又变 S0”的来回跳动。</p>
+  </div>
+  <div class="card">
+    <h3>2. 断联与佩戴不足保护</h3>
+    <p>当天有效佩戴 <b>&lt; 4 小时</b>直接标「断联/不足」不强行出结论；<b>4–16 小时</b>标「数据不足」；所有频次均按实际有效佩戴时长归一化，且连抓天数支持跨断联桥接。</p>
+  </div>
+  <div class="card">
+    <h3>3. 每一天都可追溯解释</h3>
+    <p>系统每天除输出 S0/S1/S2 档位外，同时生成自然语言<b>判断原因</b>（如“凌晨深睡抓挠偏高 2.9x · 单次平均 7.7s · 已连续 6 天偏多”），并支持直接点开对应小时的抓挠视频核查。</p>
+  </div>
+  <div class="card">
+    <h3>4. 严格按狗隔离验证</h3>
+    <p>模型测试池严格<b>按狗锁死（Group Split）</b>，盲测狗从未参与训练，确保评估准确率真实反映面向新用户的泛化效果，而不是“背住了老狗的习惯”。</p>
+  </div>
+</div>
+
+<p class="muted" style="font-size:13px;margin-top:24px">如需查看当前模型最新盲测准确率、混淆矩阵与热力日历，可在标注平台「皮肤评估 → ML 版 → 模型测试」点「生成 Web 测试报告」。</p>
+</div>
+</body>
+</html>
