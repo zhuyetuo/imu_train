@@ -34,6 +34,12 @@
 <li class="b"><span class="d">2026-12-18</span><span class="kchip k-b">① 行为</span> <span class="t"><b>GR5515 全 8-bit <code>Tiny-MSTCN</code> 家族定型 & 纯 C SDK 交付</b>：跑通 <code>n/s/m/l/x</code>（5.7~110 KB）+ 4s 长窗 + 逐帧 M2M 消融，锁定 <b><code>Tiny-MSTCN-n</code>（8 ms 哨兵）+ <code>Tiny-MSTCN-l</code>（88 ms 复核）</b>两级级联：<b>79.4 KB Flash / 6.2 KB RAM / 0.72 mAh/天</b>，4 套盲测 <b>IoU≥0.3 F1 73.2% / IoU≥0.5 68.0% / 误差 0.4s</b>，纯 C 引擎与 Python 定点逐位误差 <b>0.000001</b></span></li>
 <li class="p"><span class="d">2026-12-18</span><span class="kchip k-p">平台</span> <span class="t"><b>全网 20 只 WitMotion 项圈 <code>0x64</code> 电量监控 + 24h 曲线 + 充放电自动判别上线</b>：近 1~2h 线性回归斜率 + 4.55V 电源线 + 6h 峰谷差实现 <b>20/20 项圈 100% 精准区分</b>「⚡充电中 / 🔌插电已满 / 🔋放电中」，全网无信号自动区分没电 vs 遮挡，漫游项圈改显「在户外 / 在室内」并统一笼号</span></li>
 <li class="b"><span class="d">2026-12-17</span><span class="kchip k-b">① 行为</span> <span class="t"><b>修复蓝牙粘包采样率误估 + <code>#110</code> 9 类 <code>inv_pose</code> ASFormer 严标暴涨 +10.0pp</b>：新增纯 3 轴可算 SO(3) 旋转不变相对倾角通道 <code>inv_pose</code> 与 0.25s 能量包络裁边，4 套盲测零门控 <b>IoU≥0.3 F1 77.3% / IoU≥0.5 F1 69.9%</b>（<code>#24</code> 暴涨 +29.4pp），进食 F1 达 <b>70.2%</b>，甩头误报砍 <b>93%</b></span></li>
+<li class="b"><span class="d">2026-12-15~16</span><span class="kchip k-b">① 行为</span> <span class="t"><b>服务端 9.58M <code>ASFormer1D</code> 旗舰上线（#98 / #99 / #101 / #102）+ WinRT 蓝牙安全软自愈</b>：基于全场景纯 50Hz 9 类数据池（博朗旺+影棚+深圳+5 大负例）训出 <code>ASFormer</code> 底座与大小犬专模（#101 中大犬 / #102 影棚小犬）；采集端上线 WinRT 蓝牙软开关自愈（Off→3s→On，不硬切驱动防 Code 43）</span></li>
+<li class="b"><span class="d">2026-12-14</span><span class="kchip k-b">① 行为</span> <span class="t"><b>全场景纯 50Hz 9 类池成型（#88~#96）</b>：完成博朗旺核心 + 5 大防误报负例（甩头/舔/啃/吃/喝）+ 影棚/深圳大小犬分层训练（1D-CNN / ResNetBiGRU / 4.8KB 端侧 9 类头对照）；发布 16 特征皮肤评估产品可读 Web 指南</span></li>
+<li class="p"><span class="d">2026-12-10</span><span class="kchip k-p">平台</span> <span class="t"><b>平台六大专项集中落地 + 全链路 GPU 加速</b>：狗档案按日期换狗交接（含 11-28 久久→富贵）、App <code>0x09</code> 协议 24h 双项圈合并交付与端侧台账、ONES 项目管理对接、皮肤评估纯项圈防泄漏、<code>load_csv</code> 全 0 占位行清洗与端侧/服务端推理全上 GPU</span></li>
+<li class="p"><span class="d">2026-12-03~04</span><span class="kchip k-p">平台</span> <span class="t"><b>多机蓝牙智能漫游与监控墙上线</b>：<code>roam_client</code> 实现博朗旺室内优先+弱信号松手+防乒乓+7 号户外双视角；蓝牙防崩 4 项改造 + 采集机反向 SSH 隧道 + 12 秒缩略图心跳 + 影棚 <code>WALL=1</code> 统一</span></li>
+<li class="s"><span class="d">2026-12-02~03</span><span class="kchip k-s">② 皮肤</span> <span class="t"><b>算法×产品协同手册与竞品文献专页发布</b>：上线 <code>product_algo.html</code>（Day 1~7 / 14d~365d 里程碑、Whistle 0.65/h 基线换算、16h 门控+4 时段昼夜偏差防线、S0/S1/S2 阈值与病犬康复模式）及 <code>scratch_landscape.html</code></span></li>
+<li class="b"><span class="d">2026-11-30</span><span class="kchip k-b">① 行为</span> <span class="t"><b>服务端时序大模型初探（#82~#85）</b>：对比 <code>ResNetBiGRU</code>（77万 / 191万参）与 <code>Conformer1D</code> 6 轴 9 类，并用 15 天多设备未佩戴池校准 <code>#82</code> 4.8KB 端侧门限</span></li>
 <li class="b"><span class="d">2026-11-29</span><span class="kchip k-b">① 行为</span> <span class="t"><b>二分类专精历史性突破（#79 / #80）</b>：门控接管未佩戴/静止后，让极小 CNN 100% 容量专注「抓挠 vs 活动」+ <code>#75</code> 蒸馏 + QAT——<b>4.8 KB / 101K MACs / 8 µA</b> 的 <code>#79</code>（<code>[8,16,24] k=5</code>）在 <code>11-27</code> 实测 <code>board</code> 窗口 F1 <b>93.92%</b> / 事件 <b>70.32%</b>，<b>双双反超 50.9 KB 的 <code>#75</code>（93.79% / 70.20%）</b>；<code>#80</code>（8.2 KB / 200K MACs）窗口 F1 飙至全场最高 <b>94.44%</b></span></li>
 <li class="b"><span class="d">2026-11-29</span><span class="kchip k-b">① 行为</span> <span class="t">端侧超轻量蒸馏 + QAT 突破：<code>ul_micro_k5_kd</code>（<code>[8,16,24] k=5</code>）权重压至 <b>4.8 KB</b>（整模塞进 GR5515 8 KB Cache）、算力 <b>101K MACs</b>（<code>#76</code> 的 1/5，CMSIS-NN 仅 <b>~2.5~3.5 ms / 8 µA</b>），<code>11-27</code> 实测 <code>board</code> 窗口 F1 <b>90.91%</b> / 事件 <b>66.04%</b>（全面反超 88 KB 的 <code>#78</code> XGBoost）；同时证伪 <code>DS-Conv1D + GAP</code>（丢时间定位致 FP 翻倍）</span></li>
 <li class="p"><span class="d">2026-11-29</span><span class="kchip k-p">平台</span> <span class="t">根治 GR5515 上板“切 CNN 像超频/堵 BLE”问题 + 训练记录可悬停备注上线：<code>pet_behavior.c</code> 唤醒上限从 5 s（连跑 5~10 窗阻塞 120~180 ms）收紧至 <b>1 s（1~2 窗 &lt; 15~30 ms）</b>，CMSIS-NN &amp; <code>tm_runtime.c</code> 全系升 <b>-O3</b>；标注平台训练记录新增可编辑备注 + 鼠标悬停关键参数卡</span></li>
@@ -131,6 +137,48 @@
   <p>定位并修复蓝牙成批粘包引发的采样率误估与 45s 超长段桥接问题；新增纯 3 轴可算的 SO(3) 旋转不变相对倾角通道 <code>inv_pose</code> 与进食/饮水物理能量底线，训练 9 类 <code>#110</code> ASFormer 模型，在 <code>#23/#24/#31/#32</code> 盲测集零门控即取得 <b>77.3% / 69.9%</b>，其中 <code>#24 影棚中大犬</code> 严标 <code>IoU≥0.5</code> 暴涨 <b>+29.4pp</b>。</p>
 </div>
 
+
+<div class="ev ok" data-k="b"><div class="d">2026-12-14 ~ 12-16 · 行为识别 / 采集</div><h3>服务端升级 9.58M <code>ASFormer1D</code>（#98~#102）+ 50Hz 全场景 9 类池 + WinRT 蓝牙软自愈</h3>
+  <div class="kv">
+    <div><span>模型跃迁</span><b>1D-CNN / ResNetBiGRU（#88~#96）→ 9.58M ASFormer1D（#98 底座 + #101 中大犬 / #102 影棚小犬）</b></div>
+    <div><span>数据覆盖</span><b>博朗旺核心 + 5 大负例（甩头/舔/啃/吃/喝）+ 影棚/深圳大小犬全场景纯 50Hz</b></div>
+    <div><span>采集稳定</span><b>WinRT 蓝牙软开关自愈（Off→3s→On，6 秒恢复 HCI 假死，不硬切驱动防 Code 43）</b></div>
+  </div>
+  <p>完成纯 50Hz 9 类全场景数据池搭建，从 1D-CNN / ResNetBiGRU 跃迁到 9.58M 参数 <code>ASFormer1D</code>（MS-TCN++ 空洞卷积 + 自注意力），并按体型微调出 <code>#101</code>（中大犬）与 <code>#102</code>（影棚小犬抗蹦跳）双专模；同步发布 16 特征皮肤评估 Web 指南，并为采集机补齐安全版 WinRT BLE 软自愈。</p>
+</div>
+
+<div class="ev ok" data-k="p"><div class="d">2026-12-10 · 平台 / 工程</div><h3>平台六大专项落地 + 训练/推理全链路 GPU 化 + 全 0 占位行清洗</h3>
+  <div class="kv">
+    <div><span>业务闭环</span><b>狗档案按日期换狗交接 · App 0x09 协议 24h 双项圈合并交付 · ONES 算法项目实时对接</b></div>
+    <div><span>皮肤专项</span><b>纯项圈模式 · 按真实狗归并防泄漏 · 佩戴时长门控 · 平滑频率特征与噪声校准</b></div>
+    <div><span>引擎升级</span><b><code>load_csv</code> 全 0 占位行当缺失清洗 · <code>train_v2</code> 与端侧 int8 服务全挂 GPU 加速</b></div>
+  </div>
+  <p>集中合并交付平台核心能力：支持板端同款 C 模型跑真实狗 24h IMU 并按 <code>0x09</code> 协议导出 JSON/CSV、建立端侧包交付台账、打通 ONES 甘特图与周目标、落地标注片段记录 AI 来源模型（<code>ai_model_label</code>），并修复三轴全 0 占位行在降采样时混成假动作的隐患。</p>
+</div>
+
+<div class="ev ok" data-k="p"><div class="d">2026-12-03 ~ 12-04 · 平台 / 采集</div><h3>多机蓝牙智能漫游调度中心与 4 机监控墙上线</h3>
+  <div class="kv">
+    <div><span>智能漫游</span><b><code>roam_client</code>：室内优先 · 弱信号松手 · 30s 防乒乓冷却 · 断网兜底 · 博朗旺 7 号户外双视角</b></div>
+    <div><span>稳定运维</span><b>蓝牙防崩 4 项改造 · 采集机一键反向 SSH 隧道 · 12 秒相机缩略图心跳 · 影棚 <code>WALL=1</code> 统一</b></div>
+  </div>
+  <p>解决狗狗进出狗舍室内外切机断连问题，上线采集机调度中心与多机蓝牙智能漫游，并通过全局连接互斥锁、超时句柄冷却、反向 SSH 隧道与 12 秒实时缩略图心跳，实现影棚 + 佛山狗场 4 台采集机全天候无人值守监控。</p>
+</div>
+
+<div class="ev ok" data-k="s"><div class="d">2026-12-02 ~ 12-03 · 皮肤评估</div><h3>算法×产品协同手册（<code>product_algo.html</code>）与抓挠/皮肤文献专页发布</h3>
+  <div class="kv">
+    <div><span>产品协同</span><b>Day 1~7 与 14d~365d 里程碑解锁 · Day 1~2 项圈适应期保护 · 病犬康复模式</b></div>
+    <div><span>科学防偏</span><b>Whistle → 0.65 次/h 群体基线换算 · 16h 佩戴门控 + 4 时段配对防昼夜偏差 · S0/S1/S2 清晰阈值</b></div>
+  </div>
+  <p>面向产品与算法团队沉淀完整的皮肤评估设计手册：把 24h 归一化抓挠率、无个人基线 vs 有个人基线双场景分级、间歇佩戴与昼夜偏差防护公式全部可视化文档化，并上线抓挠与皮肤评估业界文献专页 <code>scratch_landscape.html</code>。</p>
+</div>
+
+<div class="ev ok" data-k="b"><div class="d">2026-11-30 · 行为识别</div><h3>服务端大时序架构初探（<code>ResNetBiGRU</code> / <code>Conformer1D</code>）与 <code>#82</code> 未佩戴门限校准</h3>
+  <div class="kv">
+    <div><span>架构对照</span><b>#83 ResNetBiGRU (77万参) · #84 Large (191万参) · #85 Conformer1D（6 轴 25Hz 9 类）</b></div>
+    <div><span>端侧校准</span><b>#82 基于 #79（4.8 KB）用 15 天 30 段多设备未佩戴池重新校准 not_worn 门限</b></div>
+  </div>
+  <p>验证服务端引入长时序双向/注意力架构（ResNetBiGRU、Conformer1D）对多类行为的增益，同时暴露仅用单一狗场训练对影棚的偏科问题，推动后续建设全场景纯 50Hz 数据池。</p>
+</div>
 
 <div class="ev ok" data-k="b"><div class="d">2026-11-29 · 行为识别</div><h3>4.8 KB 反超 50.9 KB 标杆：「二分类专精 + 蒸馏 + QAT」登顶 11-27 测试集（#79 / #80 / #81）</h3>
 <p>既然前置静止门控（<code>std(|a|) &lt; 0.005 g</code>）已经 100% 接管了未佩戴和静止，让端侧极小 CNN 把宝贵参数浪费在 4 分类上并不划算。我们保持 4 类输出接口（零 C 改动、无缝兼容 <code>tm_gate</code> 与 <code>tm_post</code>），训练时过滤只留 41 万条活动+抓挠窗口，用 <code>#75</code> 的 2 类软标签蒸馏 + QAT 微调，在 <code>11-27-测试集</code>（197 段）<code>board</code> 模式跑出历史最佳性价比：① <b><code>#79</code>（<code>ex_micro_bin_kd</code>，<code>[8,16,24] k=5</code>）</b>：权重仅 <b>4.8 KB</b>（全进 GR5515 8 KB Cache）、<b>101K MACs</b>（<code>#75</code> 的 1/15）、CMSIS-NN <code>-O3</code> 仅 <b>2.5~3.5 ms / 8 µA</b>，窗口 F1 <b>93.92%</b>（FP=8 / FN=3）、事件 F1 <b>70.32%</b>，<b>双项反超 50.9 KB 的 <code>#75</code>（93.79% / 70.20%）与 18.3 KB 的 <code>#76</code>（93.26% / 66.22%）</b>；② <b><code>#80</code>（<code>ex_mini_bin_kd</code>，<code>[12,24,32] k=5</code>）</b>：权重 <b>8.2 KB</b> / <b>200K MACs</b> / <b>17 µA</b>，窗口 F1 冲至全场最高 <b>94.44%</b>（FP=7 / FN=3）；③ <b><code>#81</code>（<code>ex_micro_w3s_bin</code>，3.0 s 短窗 75 点）</b>：算力压到极限 <b>74K MACs</b>（权重 <b>4.5 KB</b> / 推理 RAM 2.6 KB / <b>6 µA</b>），事件 F1 仍高达 <b>67.52%</b>（高于 <code>#76</code>）。三版均已登记进平台训练记录（可一键导出/下载端侧包），<code>#79/#80</code> 已打好 <code>-O3</code> + 1s 唤醒交付包。</p>
