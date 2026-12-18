@@ -23,14 +23,17 @@
 <div class="wrap">
 
 <header>
-  <div class="eyebrow">迭代历程 · 每轮训练 / 实验都记一条 · 更新于 2026-11-29</div>
+  <div class="eyebrow">迭代历程 · 每轮训练 / 实验都记一条 · 更新于 2026-12-18</div>
   <h1>来时路：每一轮试了什么、结果怎样</h1>
-  <p class="lead">成功的、失败的都记。卡住的时候回头看：哪类改法有效、哪类总是白费，往往比再想一个新点子更有用。项目从 2026-06-08 开始，到现在约 1300+ 次提交。（更新于 2026-11-29）</p>
+  <p class="lead">成功的、失败的都记。卡住的时候回头看：哪类改法有效、哪类总是白费，往往比再想一个新点子更有用。项目从 2026-06-08 开始，到现在约 1300+ 次提交。（更新于 2026-12-18）</p>
 </header>
 
 <h2 id="milestones">里程碑</h2>
 <div class="key small"><span><i style="background:var(--k-b)"></i>① 行为识别</span><span><i style="background:var(--k-s)"></i>② 皮肤评估</span><span><i style="background:var(--k-p)"></i>平台 / 工程</span><span class="muted">最新在上</span></div>
 <ul class="miles">
+<li class="b"><span class="d">2026-12-18</span><span class="kchip k-b">① 行为</span> <span class="t"><b>GR5515 全 8-bit <code>Tiny-MSTCN</code> 家族定型 & 纯 C SDK 交付</b>：跑通 <code>n/s/m/l/x</code>（5.7~110 KB）+ 4s 长窗 + 逐帧 M2M 消融，锁定 <b><code>Tiny-MSTCN-n</code>（8 ms 哨兵）+ <code>Tiny-MSTCN-l</code>（88 ms 复核）</b>两级级联：<b>79.4 KB Flash / 6.2 KB RAM / 0.72 mAh/天</b>，4 套盲测 <b>IoU≥0.3 F1 73.2% / IoU≥0.5 68.0% / 误差 0.4s</b>，纯 C 引擎与 Python 定点逐位误差 <b>0.000001</b></span></li>
+<li class="p"><span class="d">2026-12-18</span><span class="kchip k-p">平台</span> <span class="t"><b>全网 20 只 WitMotion 项圈 <code>0x64</code> 电量监控 + 24h 曲线 + 充放电自动判别上线</b>：近 1~2h 线性回归斜率 + 4.55V 电源线 + 6h 峰谷差实现 <b>20/20 项圈 100% 精准区分</b>「⚡充电中 / 🔌插电已满 / 🔋放电中」，全网无信号自动区分没电 vs 遮挡，漫游项圈改显「在户外 / 在室内」并统一笼号</span></li>
+<li class="b"><span class="d">2026-12-17</span><span class="kchip k-b">① 行为</span> <span class="t"><b>修复蓝牙粘包采样率误估 + <code>#110</code> 9 类 <code>inv_pose</code> ASFormer 严标暴涨 +10.0pp</b>：新增纯 3 轴可算 SO(3) 旋转不变相对倾角通道 <code>inv_pose</code> 与 0.25s 能量包络裁边，4 套盲测零门控 <b>IoU≥0.3 F1 77.3% / IoU≥0.5 F1 69.9%</b>（<code>#24</code> 暴涨 +29.4pp），进食 F1 达 <b>70.2%</b>，甩头误报砍 <b>93%</b></span></li>
 <li class="b"><span class="d">2026-11-29</span><span class="kchip k-b">① 行为</span> <span class="t"><b>二分类专精历史性突破（#79 / #80）</b>：门控接管未佩戴/静止后，让极小 CNN 100% 容量专注「抓挠 vs 活动」+ <code>#75</code> 蒸馏 + QAT——<b>4.8 KB / 101K MACs / 8 µA</b> 的 <code>#79</code>（<code>[8,16,24] k=5</code>）在 <code>11-27</code> 实测 <code>board</code> 窗口 F1 <b>93.92%</b> / 事件 <b>70.32%</b>，<b>双双反超 50.9 KB 的 <code>#75</code>（93.79% / 70.20%）</b>；<code>#80</code>（8.2 KB / 200K MACs）窗口 F1 飙至全场最高 <b>94.44%</b></span></li>
 <li class="b"><span class="d">2026-11-29</span><span class="kchip k-b">① 行为</span> <span class="t">端侧超轻量蒸馏 + QAT 突破：<code>ul_micro_k5_kd</code>（<code>[8,16,24] k=5</code>）权重压至 <b>4.8 KB</b>（整模塞进 GR5515 8 KB Cache）、算力 <b>101K MACs</b>（<code>#76</code> 的 1/5，CMSIS-NN 仅 <b>~2.5~3.5 ms / 8 µA</b>），<code>11-27</code> 实测 <code>board</code> 窗口 F1 <b>90.91%</b> / 事件 <b>66.04%</b>（全面反超 88 KB 的 <code>#78</code> XGBoost）；同时证伪 <code>DS-Conv1D + GAP</code>（丢时间定位致 FP 翻倍）</span></li>
 <li class="p"><span class="d">2026-11-29</span><span class="kchip k-p">平台</span> <span class="t">根治 GR5515 上板“切 CNN 像超频/堵 BLE”问题 + 训练记录可悬停备注上线：<code>pet_behavior.c</code> 唤醒上限从 5 s（连跑 5~10 窗阻塞 120~180 ms）收紧至 <b>1 s（1~2 窗 &lt; 15~30 ms）</b>，CMSIS-NN &amp; <code>tm_runtime.c</code> 全系升 <b>-O3</b>；标注平台训练记录新增可编辑备注 + 鼠标悬停关键参数卡</span></li>
