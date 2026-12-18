@@ -85,6 +85,9 @@
   <li><b>极小 1D-CNN 别用 GAP，直接缩通道 + k=5 + 蒸馏最稳</b><span>深度可分离卷积 + 全局平均池化（<code>DS-Conv1D + GAP</code>）虽把权重压到 5.2 KB，但 GAP 把 4 秒窗内的时间位置全平均掉了，误报从 7 涨到 18~20、事件 F1 掉到 61.6%；直接用标准卷积 <code>[8,16,24] k=5</code> + <code>#75</code> 蒸馏 + QAT，权重仅 <b>4.8 KB</b>、101K MACs，<code>11-27</code> 事件 F1 守住 <b>66.04%</b>。</span></li>
   <li><b>MCU 上板卡顿往往不是算力本身，而是“攒多秒一口气连推”</b><span><code>pet_behavior.c</code> 原先 2.5~5 秒才醒一次，把 FIFO 样本一口气喂完会连续触发 5~10 次 CNN（阻塞 120~180 ms 挤占 BLE）；把唤醒上限压到 1 秒（每次只推 1~2 窗）+ CMSIS-NN <code>-O3</code> 立刻根治。</span></li>
   <li><b>周期性 IMU 信号忌用 Mixup，Time-Warp + EMA 才是真涨点</b><span>Mixup 混合抓挠与活动波形会破坏 4–8 Hz 节律导致召回掉 6 个点；Time-Warp（0.86x~1.16x）模拟大小犬抓挠频率差异，叠加 EMA 既涨跨场地精度，又把 int8 与浮点一致率推到 99.8%。</span></li>
+  <li><b>蓝牙粘包会导致采样率误估，预处理必须按标准档位兜底</b><span>WitMotion 蓝牙成批粘包曾被中位间隔误测成 70~2149 Hz，连带拖偏降采样与特征；锁定标准采集档位后，影棚小型犬误报直接大幅下降。</span></li>
+  <li><b>重力对齐会抹掉低头倾角，SO(3) 旋转不变相对倾角通道（<code>inv_pose</code>）一举两得</b><span>进食/饮水强依赖低头姿态，但简单重力对齐把倾角信息消掉了；新增纯 3 轴可算的 <code>tilt_rel / tilt_std</code>（SO(3) 旋转不变误差 <code>3e-8</code>），<code>#110</code> 9 类 ASFormer 在 4 套盲测上 <code>IoU≥0.5 F1</code> 暴涨 <b>+10.0pp（69.9%）</b>，进食 F1 达 <b>70.2%</b>。</span></li>
+  <li><b>端侧 3 轴 25Hz 已摸清帕累托天花板：2s 蒸馏 <code>Tiny-MSTCN-l</code> + 全 8-bit 量化是最优解</b><span>完整跑通 <code>n/s/m/l/x</code>（5.7~110 KB）+ 4 秒长窗 + 逐帧 M2M 消融：加宽到 <code>x</code>（110 KB）反而过拟合误报升高，拉长到 4s 会把边界拉胖（<code>1.11×</code>）且 RAM/耗时翻倍；2s 蒸馏 <code>Tiny-MSTCN-l</code>（57.8 KB / 88 ms）以 <b>F1 73.2% / IoU≥0.5 68.0% / 误差 0.4s</b> 登顶，全 8-bit <code>uint8</code> 激活把静态 RAM 压到 <b>6.2 KB</b>。</span></li>
 </ol>
 
 <h2 id="timeline">时间线</h2>
@@ -96,6 +99,35 @@
 </div>
 <div class="legend">左边色条：<i class="ok"></i>采用<i class="no"></i>没采用<i class="mid"></i>部分 / 默认关闭 / 等数据　　日期颜色：<span class="k-b">行为</span> · <span class="k-s">皮肤</span> · <span class="k-p">平台</span></div>
 <div class="tl" style="margin-top:14px">
+
+<div class="ev ok" data-k="b"><div class="d">2026-12-18 · 行为识别 / 端侧部署</div><h3>GR5515 全 8-bit <code>Tiny-MSTCN</code> 家族定型与纯 C 推理 SDK 交付（79.4 KB Flash / 6.2 KB RAM / 0.72 mAh/天）</h3>
+  <div class="kv">
+    <div><span>架构 PK</span><b>Tiny-MSTCN (71.6%) > DS-CNN (69.9%) > CNN+GRU (67.4%)</b></div>
+    <div><span>5 档缩放实测</span><b>n 69.8% · s 71.6% · m 72.8% · l 73.2% (顶配) · x 72.8% (饱和)</b></div>
+    <div><span>4s / M2M 消融</span><b>4s 最高 72.9% 且边界拉胖 1.11×；2s 蒸馏 l 档误差仅 0.4s (IoU 0.85)</b></div>
+    <div><span>全 8-bit SDK</span><b><code>edge/gr5515_int8_sdk/</code>：代码 3.3 KB，静态 RAM 6.2 KB，C/Python 误差 0.000001</b></div>
+  </div>
+  <p>围绕 GR5515 硬预算（Flash ≤250 KB、RAM ≤50 KB、单次推理 ≤200 ms、300 mAh/30 天 AI ≤1 mAh/天），用 6 轴 <code>#110</code> 老师蒸馏 3 轴 25Hz <code>inv_pose</code> 7 通道学生并完成全系列消融。最终定型 <b><code>Tiny-MSTCN-n</code>（8 ms 哨兵）+ <code>Tiny-MSTCN-l</code>（88 ms 复核）</b>两级级联方案：总 Flash <b>79.4 KB</b>（31.8%）、静态 RAM <b>6.2 KB</b>（12.4%，利用 ReLU6 有界特性走无零点 <code>uint8 [0,255]</code> 激活）、日均 AI 耗电 <b>~0.72 mAh/天</b>，4 套盲测（312 CSV / 302 GT）零门控达 <b>IoU≥0.3 F1 73.2% / IoU≥0.5 F1 68.0%</b>。纯 C 引擎与三档权重头文件已用 <code>gcc -O2 -Wall -Wextra</code> 编译并通过逐位一致性自测。</p>
+</div>
+
+<div class="ev ok" data-k="p"><div class="d">2026-12-18 · 平台 / 采集监控</div><h3>全网 20 只 WitMotion 项圈 <code>0x64</code> 实时电量监控、24h 曲线与充放电自动判别上线</h3>
+  <div class="kv">
+    <div><span>覆盖范围</span><b>影棚 8 只 + 博朗旺 12 只 + 桌面标定机 1 只（全部 5 分钟自动落盘曲线）</b></div>
+    <div><span>状态判别</span><b>近 1~2h 最小二乘斜率 + 4.55V 电源线 + 6h 峰谷落差：20/20 项圈 100% 精准区分</b></div>
+    <div><span>监控体验</span><b>悬停 440×132 自适应曲线 + 弹窗 600×155 大图 + 跨机漫游显示「在户外 / 在室内」+ 笼号统一</b></div>
+  </div>
+  <p>在采集端（<code>wit_parse.py / imu_camera_sync_multi.py / roam_client.py</code>）与前端 <code>Collectors.tsx / DeviceDebug.tsx</code> 全面打通 WitMotion <code>0x64</code> 电池电压轮询与 24h 历史曲线 API。针对两套轮换项圈场景，用近 1~2h 线性回归斜率免疫 <code>±0.02V</code> 锯齿，自动区分 <b>⚡ 正在充电 / 🔌 疑似插电已满 / 🔋 正常放电</b>；全网无信号时自动区分 <b>🔴 疑似没电关机</b> vs <b>🟡 疑似遮挡/走远</b>，并在漫游到另一台电脑时改为蓝色「在户外 / 在室内」标签彻底消除误解。</p>
+</div>
+
+<div class="ev ok" data-k="b"><div class="d">2026-12-17 · 行为识别</div><h3>修复蓝牙粘包采样率误估 + <code>#110</code> 9 类 <code>inv_pose</code> ASFormer 盲测 <code>IoU≥0.5 F1</code> 暴涨 +10.0pp</h3>
+  <div class="kv">
+    <div><span>#110 四套盲测</span><b>IoU≥0.3 F1 77.3% · IoU≥0.5 F1 69.9% (+10.0pp vs #101) · 中位 IoU 0.78</b></div>
+    <div><span>负类突破</span><b>进食 F1 70.2% · 甩头误报砍 93% · 去除纯 IMU 无法听声的吠叫类</b></div>
+    <div><span>边界精修</span><b>0.25s 能量包络裁头尾静止 + 中间 ≥2.5s 静止空档自动拆段，线上默认开启</b></div>
+  </div>
+  <p>定位并修复蓝牙成批粘包引发的采样率误估与 45s 超长段桥接问题；新增纯 3 轴可算的 SO(3) 旋转不变相对倾角通道 <code>inv_pose</code> 与进食/饮水物理能量底线，训练 9 类 <code>#110</code> ASFormer 模型，在 <code>#23/#24/#31/#32</code> 盲测集零门控即取得 <b>77.3% / 69.9%</b>，其中 <code>#24 影棚中大犬</code> 严标 <code>IoU≥0.5</code> 暴涨 <b>+29.4pp</b>。</p>
+</div>
+
 
 <div class="ev ok" data-k="b"><div class="d">2026-11-29 · 行为识别</div><h3>4.8 KB 反超 50.9 KB 标杆：「二分类专精 + 蒸馏 + QAT」登顶 11-27 测试集（#79 / #80 / #81）</h3>
 <p>既然前置静止门控（<code>std(|a|) &lt; 0.005 g</code>）已经 100% 接管了未佩戴和静止，让端侧极小 CNN 把宝贵参数浪费在 4 分类上并不划算。我们保持 4 类输出接口（零 C 改动、无缝兼容 <code>tm_gate</code> 与 <code>tm_post</code>），训练时过滤只留 41 万条活动+抓挠窗口，用 <code>#75</code> 的 2 类软标签蒸馏 + QAT 微调，在 <code>11-27-测试集</code>（197 段）<code>board</code> 模式跑出历史最佳性价比：① <b><code>#79</code>（<code>ex_micro_bin_kd</code>，<code>[8,16,24] k=5</code>）</b>：权重仅 <b>4.8 KB</b>（全进 GR5515 8 KB Cache）、<b>101K MACs</b>（<code>#75</code> 的 1/15）、CMSIS-NN <code>-O3</code> 仅 <b>2.5~3.5 ms / 8 µA</b>，窗口 F1 <b>93.92%</b>（FP=8 / FN=3）、事件 F1 <b>70.32%</b>，<b>双项反超 50.9 KB 的 <code>#75</code>（93.79% / 70.20%）与 18.3 KB 的 <code>#76</code>（93.26% / 66.22%）</b>；② <b><code>#80</code>（<code>ex_mini_bin_kd</code>，<code>[12,24,32] k=5</code>）</b>：权重 <b>8.2 KB</b> / <b>200K MACs</b> / <b>17 µA</b>，窗口 F1 冲至全场最高 <b>94.44%</b>（FP=7 / FN=3）；③ <b><code>#81</code>（<code>ex_micro_w3s_bin</code>，3.0 s 短窗 75 点）</b>：算力压到极限 <b>74K MACs</b>（权重 <b>4.5 KB</b> / 推理 RAM 2.6 KB / <b>6 µA</b>），事件 F1 仍高达 <b>67.52%</b>（高于 <code>#76</code>）。三版均已登记进平台训练记录（可一键导出/下载端侧包），<code>#79/#80</code> 已打好 <code>-O3</code> + 1s 唤醒交付包。</p>

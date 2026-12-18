@@ -294,6 +294,19 @@ def _spectral_ratio_per_window(full_path: str, windows: list[dict], window_s: fl
     return envelope, holes
 
 
+def _sanitize_device_hz(raw_hz: float | None) -> float:
+    """防止 BLE 批量写盘导致的 sample_hz 畸变（如 106Hz / 2149Hz / 3797Hz）把 50Hz 信号错降采样。"""
+    if raw_hz is None:
+        return float(config.DEVICE_HZ)
+    hz = float(raw_hz)
+    if hz <= 0 or hz > 65.0 or (42.0 <= hz <= 65.0):
+        # 我们当前最高采集档位就是 50Hz；42~65Hz 是抖动误差，>65Hz 是 BLE 粘包误测，一律归回 50Hz
+        if hz > 65.0:
+            log.warning("检测到异常 device_hz=%.1f（BLE粘包误测），已自动纠正为 %.1fHz", hz, float(config.DEVICE_HZ))
+        return float(config.DEVICE_HZ)
+    return hz
+
+
 def _infer_one(full_path: str, device_hz: float | None = None) -> dict:
     from infer_csv_scratch import infer_file  # worker 进程里 src/ 已在 sys.path
     b = getattr(_tls, "bundle", None) or _bundle
@@ -308,7 +321,7 @@ def _infer_one(full_path: str, device_hz: float | None = None) -> dict:
     with tempfile.TemporaryDirectory(prefix="label_infer_") as tmp:
         infer_file(
             full_path, b["model"], b["classes"], window_size, stride,
-            float(device_hz or config.DEVICE_HZ), model_hz, b["gravity_aligned"],
+            _sanitize_device_hz(device_hz), model_hz, b["gravity_aligned"],
             quiet=True, scratch_only=True, label_mode=b["label_mode"], output_dir=tmp,
             resample_method=config.RESAMPLE_METHOD,
             target_labels=target_labels, is_dl=b["is_dl"],
@@ -412,7 +425,7 @@ def create_pool(model_path: str):
     is_dl = str(model_path).lower().endswith(".pt")
     if is_dl:
         import multiprocessing
-        workers = min(max(4, int(config.INFER_WORKERS)), int(os.environ.get("INFER_GPU_WORKERS", "10")))
+        workers = min(max(4, int(config.INFER_WORKERS)), int(os.environ.get("INFER_GPU_WORKERS", "4")))
         log.info("create_pool: DL 模型走 RTX GPU forkserver 多进程池 (workers=%d): %s", workers, model_path)
         return ProcessPoolExecutor(
             max_workers=workers,

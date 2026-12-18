@@ -63,3 +63,32 @@ def test_model_without_negative_classes_unchanged():
     segments = {"活动": [seg(0, 5)], "抓挠": [seg(6, 9)]}
     out, cands = mine_negatives(segments, [], ["活动", "抓挠"], ["进食"])
     assert out == {"活动": [seg(0, 5)], "抓挠": [seg(6, 9)]} and cands == []
+
+
+def test_rf_cross_check_scratches():
+    from label_service import mining
+    segs = {
+        "抓挠": [
+            {"start_ts": "2026-12-15 10:00:10.000", "end_ts": "2026-12-15 10:00:15.000", "conf_mean": 0.80, "conf_max": 0.90},
+            {"start_ts": "2026-12-15 10:01:00.000", "end_ts": "2026-12-15 10:01:05.000", "conf_mean": 0.72, "conf_max": 0.85},
+        ],
+        "活动": [{"start_ts": "2026-12-15 10:00:00.000", "end_ts": "2026-12-15 10:00:08.000"}],
+    }
+    rf_segs = {
+        "抓挠": [{"start_ts": "2026-12-15 10:00:11.000", "end_ts": "2026-12-15 10:00:14.000"}],
+    }
+    rf_wins = [
+        {"ts": "2026-12-15 10:00:12.000", "probs": {"抓挠": 0.65}},
+        {"ts": "2026-12-15 10:01:02.000", "probs": {"抓挠": 0.05}},
+    ]
+    new_segs, demoted = mining.rf_cross_check_scratches(segs, rf_segs, rf_wins, is_yingpeng=True, demote_thr=0.18)
+    assert len(new_segs["抓挠"]) == 1
+    assert new_segs["抓挠"][0]["rf_confirmed"] is True
+    assert new_segs["抓挠"][0]["rf_max_prob"] == 0.65
+    assert len(demoted) == 1
+    assert demoted[0]["reason"] == "rf_unconfirmed_scratch"
+    assert demoted[0]["rf_max_prob"] == 0.05
+    # Non-yingpeng keeps both segments but attaches metadata
+    new_segs2, demoted2 = mining.rf_cross_check_scratches(segs, rf_segs, rf_wins, is_yingpeng=False, demote_thr=0.18)
+    assert len(new_segs2["抓挠"]) == 2
+    assert len(demoted2) == 0

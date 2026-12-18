@@ -66,7 +66,7 @@ INFER_RESERVE    = int(_env("LABEL_INFER_RESERVE", "2"))
 # 现在：同时最多留 MAX_LOADED_MODELS 个额外模型的池（最久没用的先关）；空闲超过 MODEL_IDLE_S 秒的也关掉。
 # 关掉的下次用到会自动重新加载（多等几秒）。默认模型的池不受影响
 MAX_LOADED_MODELS = int(_env("LABEL_MAX_LOADED_MODELS", "2"))
-MODEL_IDLE_S      = float(_env("LABEL_MODEL_IDLE_S", "600"))
+MODEL_IDLE_S      = float(_env("LABEL_MODEL_IDLE_S", "300"))
 # 训练给机器上别的服务（标注平台的 api / 数据库 / 这里的推理接口）留几个核。
 # 以前 RF 是 n_jobs=-1，训练一跑把核全占满，平台接口 15 秒超时、页面像挂了一样
 TRAIN_RESERVE_CPUS = int(_env("TRAIN_RESERVE_CPUS", "2"))
@@ -127,15 +127,18 @@ CAND_MAX                 = int(_env("CAND_MAX", "40"))           # 每个文件�
 # 人只看候选那几段，不用翻 24 小时视频。
 GROOM_ENABLED            = _env("GROOM_ENABLED", "1") == "1"
 GROOM_LABEL              = _env("GROOM_LABEL", "舔身体")
-GROOM_MAX                = int(_env("GROOM_MAX", "40"))           # 每个文件最多给几条
+GROOM_MAX                = int(_env("GROOM_MAX", "6"))            # 每个文件每类最多几条规则候选（宁缺毋滥）
 # 负例挖掘（label_service/mining.py）：模型里单独训出来的这些类别不进正式片段（草稿里那段记作
 # MINE_MERGE_TO），改成候选给人确认，用来快速补「容易被判成抓挠」的负例标注。模型没有这些类别就什么都不变
 MINE_LABELS              = [t.strip() for t in _env("MINE_LABELS", "进食,饮水,嗅闻,舔,啃,蹭,舔身体,啃身体,蹭擦身体").split(",") if t.strip()]
 MINE_MERGE_TO            = _env("MINE_MERGE_TO", "活动")
-MINE_MAX                 = int(_env("MINE_MAX", "40"))           # 每个文件每类最多几条
-MINE_MIN_MEAN            = float(_env("MINE_MIN_MEAN", "0.3"))   # 整段平均概率低于这个不给（噪声）
-MINE_GAP_S               = float(_env("MINE_GAP_S", "2"))       # 同类断开不超过这么久连成一段
-MINE_MIN_S               = float(_env("MINE_MIN_S", "3"))       # 连完还短于这个的不给
+MINE_MAX                 = int(_env("MINE_MAX", "8"))            # 每个文件每类最多推 Top-8 高置信负例
+MINE_MIN_MEAN            = float(_env("MINE_MIN_MEAN", "0.65"))  # 整段平均概率低于 0.65 不给（砍掉低置信噪声）
+MINE_GAP_S               = float(_env("MINE_GAP_S", "3"))       # 同类断开不超过 3s 连成一段
+MINE_MIN_S               = float(_env("MINE_MIN_S", "4"))       # 连完短于 4s 的瞬时毛刺不给
+MINE_HIGH_CONF           = float(_env("MINE_HIGH_CONF", "0.85")) # 主模型极高置信直接放行阈值
+MINE_VOTE_MODEL          = _env("MINE_VOTE_MODEL", "train91")  # 双架构投票复核模型
+MINE_VOTE_MIN_CONF       = float(_env("MINE_VOTE_MIN_CONF", "0.45"))  # 复核模型赞成票最低概率
 GROOM_TILT_MIN_DEG       = float(_env("GROOM_TILT_MIN_DEG", "25"))  # 头偏离平时姿态多少度起算
 GROOM_MOTION_MIN         = float(_env("GROOM_MOTION_MIN", "0.03"))  # 动作量下限（低于 = 趴着不动）
 GROOM_MOTION_MAX         = float(_env("GROOM_MOTION_MAX", "0.35"))  # 动作量上限（高于 = 走/跑）
@@ -187,3 +190,21 @@ def target_labels_for(classes) -> list[str]:
     都写不出片段**，只有走另一条路的「疑似抓挠」候选还在（2026-09-23）。
     """
     return list(TARGET_LABELS) or list(classes or [])
+
+# 抓挠双模参考（ml_rf.pkl 重力对齐 RF 交叉校验）：
+# 为 DL 模型预测的抓挠片段附加 rf_confirmed / rf_max_prob；影棚文件若 rf_max_prob < SCRATCH_RF_DEMOTE_THR 则降级到待审候选
+SCRATCH_RF_CHECK      = _env("SCRATCH_RF_CHECK", "1").lower() not in ("0", "false", "no", "off")
+SCRATCH_RF_DEMOTE_THR = float(_env("SCRATCH_RF_DEMOTE_THR", "0.18"))
+
+# 6 轴物理步频+陀螺抓挠门控（仅对 6 轴服务端模型生效）：
+# 过滤行走/快走/跑/蹦跳造成的抓挠误报（1.0-3.2Hz 步频占比过高 或 陀螺仪抓挠带纯度/主频过低）
+SCRATCH_PHYS_GATE       = _env("SCRATCH_PHYS_GATE", "1").lower() not in ("0", "false", "no", "off")
+SCRATCH_MAX_WALK_ACC    = float(_env("SCRATCH_MAX_WALK_ACC", "0.12"))
+SCRATCH_MIN_SC_GYRO     = float(_env("SCRATCH_MIN_SC_GYRO", "0.25"))
+SCRATCH_MIN_DOM_GYRO_HZ = float(_env("SCRATCH_MIN_DOM_GYRO_HZ", "3.0"))
+SCRATCH_MIN_ACC_RMS     = float(_env("SCRATCH_MIN_ACC_RMS", "0.08"))
+SCRATCH_MIN_GYRO_RMS    = float(_env("SCRATCH_MIN_GYRO_RMS", "18.0"))
+
+# 抓挠纯起止精修（6轴高频能量包络对齐，绝不删除任何抓挠，只修 4s 滑窗头尾虚胖）
+SCRATCH_BOUNDARY_REFINE = os.getenv("SCRATCH_BOUNDARY_REFINE", "1").lower() in ("1", "true", "yes")
+EAT_DRINK_ENERGY_FLOOR: bool = os.environ.get("EAT_DRINK_ENERGY_FLOOR", "1").strip().lower() not in ("0", "false", "no")

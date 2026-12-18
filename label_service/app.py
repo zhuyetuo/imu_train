@@ -318,12 +318,104 @@ async def _infer_in_pool(full_path: str, mode: str = "raw", priority: str = infe
         # 那段时间并进「活动」——跟 mining 打开时草稿里的写法一致。端侧只要抓挠/活动这些
         if mine_neg:
             from label_service import mining as _mining
+            # 若当前 ML 模型已单独训练了进食/饮水/舔/啃等类别，过滤掉同类的低精度启发式规则候选
+            ml_neg_covered = {c for c in b["classes"] if c in config.MINE_LABELS}
+            if ml_neg_covered:
+                _alias_drop = set(ml_neg_covered)
+                if "舔" in ml_neg_covered:
+                    _alias_drop.add("舔身体")
+                if "啃" in ml_neg_covered:
+                    _alias_drop.add("啃身体")
+                if "蹭" in ml_neg_covered:
+                    _alias_drop.add("蹭擦身体")
+                result["candidates"] = [
+                    c for c in result["candidates"]
+                    if not (c.get("label") in _alias_drop and c.get("reason") not in ("model_neg", "model_neg_vote"))
+                ]
             result["segments"], mined = _mining.mine_negatives(
                 result["segments"], result["candidates"], b["classes"], config.MINE_LABELS,
                 config.MINE_MERGE_TO, config.MINE_MAX, min_mean=config.MINE_MIN_MEAN,
                 gap_s=config.MINE_GAP_S, min_s=config.MINE_MIN_S)
+            # 双架构异构投票复核：仅在配置了 MINE_VOTE_MODEL 且与主模型不同时启用
+            vote_tag = (config.MINE_VOTE_MODEL or "").strip()
+            if mined and vote_tag and vote_tag != (b.get("version") or ""):
+                try:
+                    vb, vpool = registry.get(registry.resolve_tag(vote_tag))
+                    vres = await loop.run_in_executor(vpool, pool._infer_one, full_path, device_hz)
+                    before_n = len(mined)
+                    mined = _mining.vote_filter_mined(
+                        mined, vres.get("segments") or {},
+                        high_conf=config.MINE_HIGH_CONF,
+                        vote_min_conf=config.MINE_VOTE_MIN_CONF,
+                    )
+                    log.info("负例双模型投票[%s]: %d -> %d 条 (%s)",
+                             vote_tag, before_n, len(mined), os.path.basename(full_path))
+                except Exception as _ve:
+                    log.warning("负例投票模型 %s 复核跳过: %s", vote_tag, _ve)
             if mined:
                 result["candidates"] = result["candidates"] + mined
+        # 6 轴抓挠纯起止精修（不删片段，只修 4s 滑窗头尾虚胖，即使物理门控关闭也生效）
+        if getattr(config, "SCRATCH_BOUNDARY_REFINE", True) and int(b.get("axes") or 6) >= 6 and not str(b.get("model_path") or "").endswith("ml_rf.pkl"):
+            if any("抓挠" in str(k) and v for k, v in (result.get("segments") or {}).items()):
+                try:
+                    from label_service import mining as _mining_ref
+                    result["segments"], n_ref = _mining_ref.refine_scratch_boundaries(result["segments"], full_path)
+                except Exception as _re:
+                    log.warning("6轴抓挠起止精修跳过: %s", _re)
+        # 进食 / 饮水物理能量底线（拦掉静止微动误判的假进食/假饮水）
+        if getattr(config, "EAT_DRINK_ENERGY_FLOOR", True) and any(k in ("进食", "饮水") and v for k, v in (result.get("segments") or {}).items()):
+            try:
+                from label_service import mining as _mining_ed
+                result["segments"], _n_ed = _mining_ed.filter_eat_drink_low_energy(result["segments"], full_path)
+            except Exception as _ede:
+                log.warning("进食/饮水能量底线过滤跳过: %s", _ede)
+        # 6 轴物理步频+陀螺抓挠门控（仅 6 轴 DL 模型生效）：过滤行走/快走/跑/蹦跳造成的抓挠误报
+        if config.SCRATCH_PHYS_GATE and int(b.get("axes") or 6) >= 6 and not str(b.get("model_path") or "").endswith("ml_rf.pkl"):
+            has_sc_phys = any("抓挠" in str(k) and v for k, v in (result.get("segments") or {}).items())
+            if has_sc_phys:
+                try:
+                    from label_service import mining as _mining_phys
+                    _lg = _mining_phys.load_live_gate_for_file(full_path) or {}
+                    result["segments"], n_phys_rej = _mining_phys.phys_filter_scratches(
+                        result["segments"],
+                        full_path,
+                        enabled=bool(_lg.get("enabled", True)),
+                        max_walk_acc=float(_lg.get("max_walk_acc", config.SCRATCH_MAX_WALK_ACC)),
+                        min_sc_gyro=float(_lg.get("min_sc_gyro", config.SCRATCH_MIN_SC_GYRO)),
+                        min_dom_gyro_hz=float(_lg.get("min_dom_gyro_hz", config.SCRATCH_MIN_DOM_GYRO_HZ)),
+                        min_acc_rms=float(_lg.get("min_acc_rms", config.SCRATCH_MIN_ACC_RMS)),
+                        min_gyro_rms=float(_lg.get("min_gyro_rms", config.SCRATCH_MIN_GYRO_RMS)),
+                        walk_band_hi=float(_lg.get("walk_band_hi", 3.2)),
+                        spec_logic=str(_lg.get("spec_logic", "or")),
+                        trim_split=bool(_lg.get("trim_split", True)),
+                        max_dur_s=float(_lg.get("max_dur_s", 120.0)),
+                        merge_to=config.MINE_MERGE_TO,
+                    )
+                    if n_phys_rej:
+                        log.info("6轴物理门控[%s]过滤 %d 条 (%s)", _lg.get("_size_group", "env"), n_phys_rej, os.path.basename(full_path))
+                except Exception as _pe:
+                    log.warning("6轴物理步频门控跳过: %s", _pe)
+        # 抓挠双模参考（ml_rf.pkl 交叉校验）：仅主模型非 ml_rf 时执行，影棚极低 RF 概率片段自动降级到候选
+        if config.SCRATCH_RF_CHECK and (b.get("version") or "") and not str(b.get("model_path") or "").endswith("ml_rf.pkl"):
+            has_scratch = any("抓挠" in str(k) and v for k, v in (result.get("segments") or {}).items())
+            if has_scratch:
+                try:
+                    from label_service import mining as _mining_rf
+                    rf_b, rf_pool = registry.get(None)
+                    rf_res = await loop.run_in_executor(rf_pool, pool._infer_one, full_path, device_hz)
+                    is_yp = "yingpeng" in full_path.lower()
+                    result["segments"], demoted_sc = _mining_rf.rf_cross_check_scratches(
+                        result["segments"],
+                        rf_res.get("segments") or {},
+                        rf_res.get("windows") or [],
+                        is_yingpeng=is_yp,
+                        demote_thr=config.SCRATCH_RF_DEMOTE_THR,
+                    )
+                    if demoted_sc:
+                        result["candidates"] = result["candidates"] + demoted_sc
+                        log.info("影棚抓挠 RF 交叉校验降级 %d 条至待审 (%s)", len(demoted_sc), os.path.basename(full_path))
+                except Exception as _rfe:
+                    log.warning("ml_rf 抓挠交叉校验跳过: %s", _rfe)
         else:
             from label_service import mining as _mining
             result["segments"] = _mining.strip_negatives(

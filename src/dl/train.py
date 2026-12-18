@@ -99,6 +99,24 @@ def load_model(model_name, n_channels, window_size, n_classes, cfg):
     elif model_name == "conformer":
         from models.conformer import Conformer1D
         return Conformer1D(n_channels, window_size, n_classes, cfg["conformer"])
+    elif model_name == "asformer":
+        from models.asformer import ASFormer1D
+        return ASFormer1D(n_channels, window_size, n_classes, cfg.get("asformer", cfg))
+    elif model_name == "ds_cnn":
+        from models.edge_models import DSCNN1D
+        return DSCNN1D(n_channels, window_size, n_classes, cfg.get("ds_cnn", {}))
+    elif model_name == "tiny_mstcn":
+        from models.edge_models import TinyMSTCN1D
+        return TinyMSTCN1D(n_channels, window_size, n_classes, cfg.get("tiny_mstcn", {}))
+    elif model_name == "tiny_cnn_gru":
+        from models.edge_models import TinyCNNGRU1D
+        return TinyCNNGRU1D(n_channels, window_size, n_classes, cfg.get("tiny_cnn_gru", {}))
+    elif model_name == "mstcnpp":
+        try:
+            from dl.models.mstcnpp import MSTCNPP1D
+        except ImportError:
+            from models.mstcnpp import MSTCNPP1D
+        return MSTCNPP1D(n_channels, window_size, n_classes, cfg.get("mstcnpp", cfg))
     else:
         raise ValueError(f"未知模型: {model_name}")
 

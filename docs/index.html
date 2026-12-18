@@ -23,7 +23,7 @@
 <div class="wrap">
 
 <header>
-  <div class="eyebrow">项目效果总览 · 更新于 2026-11-29</div>
+  <div class="eyebrow">项目效果总览 · 更新于 2026-12-18</div>
   <h1>狗狗戴上项圈，就能知道它的皮肤和毛发怎么样</h1>
   <p class="lead">皮肤问题最早的信号是<strong>抓挠变多</strong>。第一步从项圈 IMU 认出抓挠等行为；第二步把每天的行为和问卷合起来，给出“正常 / 留意 / 建议看兽医”三档。</p>
 </header>
@@ -33,7 +33,7 @@
   <div class="big-step" style="border-top:4px solid var(--k-b)">
     <span class="num" style="background:var(--k-b)">1</span><h3 class="k-b">行为识别</h3><span class="state ok">可用，在打磨</span>
     <p>项圈 6 轴 IMU → 1D-CNN（端侧 int8）→ 抓挠事件（几点几分、多久）。</p>
-    <div class="big k-b">0.939 <small style="color:var(--muted);font-size:13px;font-weight:400">抓挠片段 F1 · 事件级（起止也要对）0.544</small></div>
+    <div class="big k-b">0.950 <small style="color:var(--muted);font-size:13px;font-weight:400">服务端 #110 片段 F1 · 4套盲测事件级 IoU≥0.3 F1 0.773 / IoU≥0.5 F1 0.699</small></div>
     <a class="go" href="behavior.html">看行为识别 →</a>
   </div>
   <div class="big-step" style="border-top:4px solid var(--k-s)">
@@ -61,12 +61,12 @@
 </div>
 <div class="grp k-b">① 行为识别</div>
 <div class="mods">
-  <div class="mod ok"><div class="h"><b>抓挠识别</b><span>可用</span></div><div class="n">0.646<small>事件查全（目标 0.78）</small></div><p>4 s 窗 6 轴 CNN；短于 3 s 的抓挠是主要短板</p></div>
+  <div class="mod ok"><div class="h"><b>抓挠识别（服务端 #110）</b><span>已上线</span></div><div class="n">0.773<small>4套盲测 IoU≥0.3 F1 · IoU≥0.5 0.699</small></div><p>6 轴 50Hz inv_pose ASFormer（9类，含旋转不变倾角），零门控直出，#24 严标暴涨 +29.4pp</p></div>
   <div class="mod ok"><div class="h"><b>静止 / 活动 / 未佩戴</b><span>稳定</span></div><div class="n">0.98<small>未佩戴 F1</small></div><p>动作门，端侧直接用</p></div>
-  <div class="mod ok"><div class="h"><b>事件切分与起止</b><span>可用</span></div><div class="n">0.6 s<small>中位起止误差</small></div><p>动作门 + Viterbi + 精准版起止</p></div>
+  <div class="mod ok"><div class="h"><b>事件切分与起止</b><span>已上线</span></div><div class="n">0.4 s<small>端侧 Tiny-MSTCN-l 中位误差 · IoU 0.85</small></div><p>0.25s 能量包络裁边 + 静止空档自动拆段，时长比 1.00×</p></div>
   <div class="mod mid"><div class="h"><b>负例（吃喝嗅舔啃蹭）</b><span>补数据中</span></div><div class="n">51%<small>候选确认率</small></div><p>规则候选 + 负例挖掘模型 + 人工确认</p></div>
-  <div class="mod ok"><div class="h"><b>端侧部署（GR5515）</b><span>双冠突破</span></div><div class="n">4.8 KB<small>#79 二分类专精 · 8 µA</small></div><p>101K MACs 全进 8K Cache，11-27 实测窗口 93.92% / 事件 70.32% 反超 50.9 KB #75；已落 1s 唤醒 + CMSIS -O3</p></div>
-  <div class="mod bad"><div class="h"><b>甩头 / 抖身</b><span>偏弱</span></div><div class="n">0.2<small>F1 左右</small></div><p>只有约 170 段，1–2 秒的动作在长窗里被稀释</p></div>
+  <div class="mod ok"><div class="h"><b>端侧部署（GR5515）</b><span>全 8-bit SDK 交付</span></div><div class="n">0.732<small>Tiny-MSTCN-n+l 级联 · 79.4KB / 6.2KB RAM</small></div><p>3 轴 25Hz 2s 全 8-bit 纯 C 引擎（C/Python 误差 0.000001），单次 ≤88ms，日均 AI 耗电 0.72 mAh/天</p></div>
+  <div class="mod ok"><div class="h"><b>甩头 / 进食 / 舔 / 啃</b><span>大幅提升</span></div><div class="n">0.70<small>进食 F1 70.2% · 甩头误报砍 93%</small></div><p>#110 引入 SO(3) inv_pose 倾角通道 + 物理能量底线，全池 9 类宏平均 F1 达 73.6%</p></div>
 </div>
 <div class="grp k-s">② 皮肤评估</div>
 <div class="mods">

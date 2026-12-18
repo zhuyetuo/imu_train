@@ -432,6 +432,7 @@ def v2_spec(dataset_spec: dict, job_id: int | None, model_type: str = "rf") -> d
         "classes": classes, "label_remap": remap,
         "fine_labels": dataset_spec.get("fine_labels"),
         "class_scale": dataset_spec.get("class_scale") or {},
+        "channel_mode": dataset_spec.get("channel_mode") or "inv",
         "drop_gravity_level": bool(dataset_spec.get("drop_gravity_level")),
         "still_motion_g": dataset_spec.get("still_motion_g") or None,
         "model": model_type,
@@ -454,7 +455,7 @@ def v2_stats_geom(dataset_spec: dict) -> tuple:
 def build_command(dataset_spec: dict, model_type: str, tag: str | None,
                   job_id: int | None = None) -> list[str]:
     if dataset_spec.get("pipeline") == "v2":
-        if model_type not in ("rf", "xgb", "cnn"):
+        if model_type not in ("rf", "xgb", "cnn", "resnet_bigru", "asformer", "mstcnpp"):
             raise RuntimeError("新版训练流程只训随机森林（rf）、XGBoost（xgb）或端侧 1D-CNN（cnn）")
         spec = v2_spec(dataset_spec, job_id, model_type)
         os.makedirs(os.path.join(config.REPO_ROOT, "tmp"), exist_ok=True)
@@ -515,8 +516,8 @@ def build_command(dataset_spec: dict, model_type: str, tag: str | None,
     if int(dataset_spec.get("axes") or 6) == 3:
         cmd += ["--axes", "3"]
     # 方向无关输入 + 旋转增强：用户怎么戴都不限制，模型不该看佩戴方向。老记录没有这两项，照旧
-    if dataset_spec.get("channel_mode") == "inv":
-        cmd += ["--channel_mode", "inv"]
+    if dataset_spec.get("channel_mode") in ("inv", "inv_pose"):
+        cmd += ["--channel_mode", dataset_spec["channel_mode"]]
     if int(dataset_spec.get("rot_aug") or 0) > 0:
         cmd += ["--rot_aug", str(int(dataset_spec["rot_aug"]))]
     # 短促动作（甩动这类一两秒的）补成完整窗口，见 labelstudio_to_custom._extract_short_event

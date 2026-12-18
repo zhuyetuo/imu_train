@@ -261,11 +261,11 @@ def _map_inv_chunked(X, chunk: int = 20000):
     return out
 
 
-def make_windows_cnn(tls: dict, W: int, S: int, short_shifts: int, chunk: int = 20000):
-    """CNN 用：切窗口的同时做 inv 通道变换，写进一个预先分配的 float32 数组。
+def make_windows_cnn(tls: dict, W: int, S: int, short_shifts: int, chunk: int = 20000, channel_mode: str = "inv", hz: float = 50.0):
+    """CNN 用：切窗口的同时做 inv / inv_pose 通道变换，写进一个预先分配的 float32 数组。
     前 n_ev 个 = make_windows(short_shifts=0) 的窗口（同样顺序，当验证用，直接切片不复制），
     后面是短片段左右挪出来的增强窗口。返回 (Xm, seg_of, n_ev)"""
-    from gravity_align import map_channels
+    from gravity_align import map_channels, compute_session_pose_channels
     keys = list(tls)
     ev, ex = [], []
     for ki, csv_path in enumerate(keys):
@@ -295,10 +295,21 @@ def make_windows_cnn(tls: dict, W: int, S: int, short_shifts: int, chunk: int = 
     seg_of = np.asarray([w[2] for w in allw])
     if not allw:
         return np.zeros((0, W, 0), np.float32), seg_of, 0
+    pose_map = None
+    if channel_mode == "inv_pose":
+        pose_map = [
+            compute_session_pose_channels(tls[keys[ki]]["x"][:, :3], hz=hz, good_mask=~tls[keys[ki]]["bad"])
+            for ki in range(len(keys))
+        ]
     out = None
     for i in range(0, len(allw), chunk):
-        blk = np.stack([tls[keys[k]]["x"][st:st + W] for k, st, _ in allw[i:i + chunk]]).astype(np.float32)
-        m = map_channels(blk, "inv", True)
+        sub_w = allw[i:i + chunk]
+        blk = np.stack([tls[keys[k]]["x"][st:st + W] for k, st, _ in sub_w]).astype(np.float32)
+        if pose_map is not None:
+            pblk = np.stack([pose_map[k][st:st + W] for k, st, _ in sub_w]).astype(np.float32)
+            m = map_channels(blk, "inv_pose", True, pose_windows=pblk)
+        else:
+            m = map_channels(blk, channel_mode, True)
         if out is None:
             out = np.empty((len(allw),) + m.shape[1:], np.float32)
         out[i:i + len(m)] = m
@@ -308,13 +319,14 @@ def make_windows_cnn(tls: dict, W: int, S: int, short_shifts: int, chunk: int = 
 WIN_CACHE_VER = "w1"   # make_windows_cnn / map_channels 改了就换
 
 
-def make_windows_cnn_cached(tls: dict, W: int, S: int, short_shifts: int, hz: float, axes: int):
+def make_windows_cnn_cached(tls: dict, W: int, S: int, short_shifts: int, hz: float, axes: int, channel_mode: str = "inv"):
     """make_windows_cnn 加硬盘缓存（TRAIN_V2_WIN_CACHE=<目录> 才开）。返回的数组是只读内存映射"""
     cache = os.environ.get("TRAIN_V2_WIN_CACHE")
     if not cache:
-        return make_windows_cnn(tls, W, S, short_shifts)
+        return make_windows_cnn(tls, W, S, short_shifts, channel_mode=channel_mode, hz=hz)
     import hashlib
-    h = hashlib.md5(f"{WIN_CACHE_VER}|{TL_CACHE_VER}|{TL_MARGIN_S}|{W}|{S}|{short_shifts}|{hz}|{axes}".encode())
+    cm_tag = "" if channel_mode == "inv" else f"|{channel_mode}"
+    h = hashlib.md5(f"{WIN_CACHE_VER}|{TL_CACHE_VER}|{TL_MARGIN_S}|{W}|{S}|{short_shifts}|{hz}|{axes}{cm_tag}".encode())
     for pth, tl in tls.items():
         st = os.stat(pth)
         h.update(f"{pth}|{st.st_mtime_ns}|{st.st_size}|{tl.get('off', 0)}|{len(tl['x'])}".encode())
@@ -322,7 +334,7 @@ def make_windows_cnn_cached(tls: dict, W: int, S: int, short_shifts: int, hz: fl
     d = os.path.join(cache, h.hexdigest())
     fx, fs, fn = (os.path.join(d, n) for n in ("X.npy", "seg.npy", "n_ev.txt"))
     if not os.path.exists(fn):
-        Xm, seg_of, n_ev = make_windows_cnn(tls, W, S, short_shifts)
+        Xm, seg_of, n_ev = make_windows_cnn(tls, W, S, short_shifts, channel_mode=channel_mode, hz=hz)
         os.makedirs(d, exist_ok=True)
         np.save(fx + ".tmp.npy", Xm)
         np.save(fs + ".tmp.npy", seg_of)
@@ -733,7 +745,7 @@ def _augment_cnn_batch(xb, rng: np.random.Generator):
     return xb
 
 
-def fit_cnn(X: np.ndarray, y: np.ndarray, n_classes: int, cfg: dict, epochs: int, seed: int = 0, idx=None):
+def fit_cnn(X: np.ndarray, y: np.ndarray, n_classes: int, cfg: dict, epochs: int, seed: int = 0, idx=None, arch: str = "cnn"):
     """X: [N, T, C] 原始窗口（inv 通道），y: 归并后的类别（对应 X[idx]）。idx 是训练用的那部分窗口（交叉验证的训练折），
     省掉先切一份副本。训练数据整份放显存（放不下才放内存）。返回 (网络（cpu、eval）, ch_mean, ch_std, 每轮曲线)"""
     import copy
@@ -742,14 +754,33 @@ def fit_cnn(X: np.ndarray, y: np.ndarray, n_classes: int, cfg: dict, epochs: int
 
     sys.path.insert(0, os.path.join(_HERE, "..", "dl"))
     from models.cnn import CNN
+    from models.resnet_bigru import ResNetBiGRU
+    from models.asformer import ASFormer1D
+    try:
+        from dl.models.mstcnpp import MSTCNPP1D
+    except ImportError:
+        from models.mstcnpp import MSTCNPP1D
 
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
+    if os.environ.get("NVIDIA_VISIBLE_DEVICES") not in (None, "", "void", "none") and not torch.cuda.is_available():
+        raise RuntimeError(
+            "GPU 容器内 CUDA 不可用（常见原因：宿主机 systemd 重载导致 NVML 句柄失效），"
+            "已拒绝静默退回 CPU。请等待自愈看门狗或执行 docker restart label_service-label-service-1 恢复 GPU 后重试。"
+        )
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     idx = np.arange(len(X)) if idx is None else np.asarray(idx)
     C = X.shape[2]
     mu, sd = _channel_stats(X, idx)
-    net = CNN(C, X.shape[1], n_classes, cfg).to(dev)
+    net = (ASFormer1D(C, X.shape[1], n_classes, cfg) if arch == "asformer" else (MSTCNPP1D(C, X.shape[1], n_classes, cfg) if arch == "mstcnpp" else (ResNetBiGRU(C, X.shape[1], n_classes, cfg) if arch == "resnet_bigru" else CNN(C, X.shape[1], n_classes, cfg)))).to(dev)
+    pre_path = cfg.get("pretrained_backbone")
+    if pre_path and os.path.isfile(str(pre_path)):
+        ckpt = torch.load(str(pre_path), map_location="cpu", weights_only=False)
+        sd_pre = ckpt.get("state_dict", ckpt) if isinstance(ckpt, dict) else ckpt
+        cur_sd = net.state_dict()
+        sd_pre = {k: v for k, v in sd_pre.items() if k in cur_sd and cur_sd[k].shape == v.shape}
+        missing, unexpected = net.load_state_dict(sd_pre, strict=False)
+        print(f"  [SSL] 已加载自监督预训练底座: {pre_path} (missing={len(missing)}, unexpected={len(unexpected)})")
     use_ema = epochs >= 10
     ema_net = copy.deepcopy(net).to(dev) if use_ema else None
     ema_start = int(epochs * 0.55)
@@ -760,23 +791,31 @@ def fit_cnn(X: np.ndarray, y: np.ndarray, n_classes: int, cfg: dict, epochs: int
     cnt = np.bincount(y, minlength=n_classes).astype(float)
     w = np.sqrt(len(y) / (n_classes * np.maximum(cnt, 1)))
     lossf = nn.CrossEntropyLoss(weight=torch.tensor(w, dtype=torch.float32, device=dev), label_smoothing=0.05)
-    opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1.5e-3)
-    bs = 512
+    is_heavy = arch in ("asformer", "mstcnpp")
+    opt = torch.optim.AdamW(net.parameters(), 1.2e-3 if is_heavy else 2e-3, weight_decay=2e-3 if is_heavy else 1.5e-3)
+    bs = 384 if is_heavy else 512
     nb = (len(y) + bs - 1) // bs
-    sch = torch.optim.lr_scheduler.OneCycleLR(opt, 3e-3, total_steps=max(1, epochs * nb))
+    sch = torch.optim.lr_scheduler.OneCycleLR(opt, 1.5e-3 if is_heavy else 3e-3, total_steps=max(1, epochs * nb))
     shift = max(1, X.shape[1] // 10)
     # 每轮的平均 loss / 训练准确率，平台「训练曲线」画这个：不额外跑前向，
     # 直接拿训练时每个 batch 的统计累加，几乎不花时间
     hist: list[dict] = []
     for ep in range(epochs):
+        t_ep = time.time()
         net.train()
         perm = torch.randperm(len(y), device=Xt.device)
         tot, hit, seen = 0.0, 0, 0
         for b in range(nb):
             ix = perm[b * bs:(b + 1) * bs]
             xb = _augment_cnn_batch(Xt[ix].to(dev), rng)
-            logits = net(xb)
-            loss = lossf(logits, yt[ix].to(dev))
+            yb = yt[ix].to(dev)
+            if is_heavy and dev == "cuda":
+                with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                    logits = net(xb)
+                    loss = lossf(logits, yb)
+            else:
+                logits = net(xb)
+                loss = lossf(logits, yb)
             opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net.parameters(), 2.0)
@@ -788,11 +827,13 @@ def fit_cnn(X: np.ndarray, y: np.ndarray, n_classes: int, cfg: dict, epochs: int
                         pe.mul_(ema_decay).add_(pm, alpha=1.0 - ema_decay)
                     for be, bm in zip(ema_net.buffers(), net.buffers()):
                         be.copy_(bm)
-            tot += float(loss) * len(ix)
-            hit += int((logits.argmax(1) == yt[ix]).sum())
+            tot += float(loss.detach()) * len(ix)
+            hit += int((logits.argmax(1) == yb).sum())
             seen += len(ix)
-        hist.append({"epoch": ep + 1, "loss": round(tot / max(1, seen), 4),
-                     "train_acc": round(hit / max(1, seen), 4)})
+        ep_loss = round(tot / max(1, seen), 4)
+        ep_acc = round(hit / max(1, seen), 4)
+        hist.append({"epoch": ep + 1, "loss": ep_loss, "train_acc": ep_acc})
+        print(f"  [ep {ep + 1:02d}/{epochs:02d}] loss={ep_loss:.4f}  train_acc={ep_acc:.4f}  ({time.time() - t_ep:.1f}s)", flush=True)
     if ema_net is not None and epochs > ema_start:
         net = ema_net
     if int(cfg.get("qat_epochs") or 0) > 0:
@@ -810,10 +851,17 @@ def cnn_proba(net, mu, sd, X: np.ndarray) -> np.ndarray:
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     net.to(dev)
     try:
+        p_bs = 1024 if net.__class__.__name__ == "ASFormer1D" else 8192
         with torch.no_grad():
-            for i in range(0, len(X), 8192):
-                xb = torch.tensor((X[i:i + 8192] - mu) / sd, dtype=torch.float32).permute(0, 2, 1).to(dev)
-                out.append(torch.softmax(net(xb), 1).cpu().numpy())
+            is_asf = net.__class__.__name__ == "ASFormer1D"
+            for i in range(0, len(X), p_bs):
+                xb = torch.tensor((X[i:i + p_bs] - mu) / sd, dtype=torch.float32).permute(0, 2, 1).to(dev)
+                if is_asf and dev == "cuda":
+                    with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                        lg = net(xb)
+                    out.append(torch.softmax(lg.float(), 1).cpu().numpy())
+                else:
+                    out.append(torch.softmax(net(xb), 1).cpu().numpy())
     finally:
         net.cpu()
     return np.concatenate(out) if out else np.zeros((0, net.fc.out_features))
@@ -1182,13 +1230,34 @@ def main(a):
     if rf_kw["max_depth"] is not None:
         rf_kw["max_depth"] = int(rf_kw["max_depth"])
     kind = str(spec.get("model") or "rf")
-    if kind not in ("rf", "xgb", "cnn"):
-        sys.exit(f"新版流程的 model 只能是 rf / xgb / cnn，给的是 {kind!r}")
+    if kind not in ("rf", "xgb", "cnn", "resnet_bigru", "asformer", "mstcnpp"):
+        sys.exit(f"新版流程的 model 只能是 rf / xgb / cnn / resnet_bigru / asformer / mstcnpp，给的是 {kind!r}")
     # target：edge = 要导到板上（默认）；server = 只在服务端跑，放开端侧的体积限制
     target = str(spec.get("target") or "edge")
     xgb_kw = xgb_params(params, server=target == "server") if kind == "xgb" else None
-    cnn_cfg, cnn_epochs = cnn_params(params) if kind == "cnn" else (None, 0)
-    if kind in ("xgb", "cnn"):
+    if kind == "cnn":
+        cnn_cfg, cnn_epochs = cnn_params(params)
+    elif kind == "resnet_bigru":
+        cnn_cfg = {"stem_c": int(params.get("stem_c") or 32), "channels": list(params.get("channels") or [96, 160, 192]), "gru_hidden": int(params.get("gru_hidden") or 96), "dropout": float(params.get("dropout") if params.get("dropout") is not None else 0.25)}
+        cnn_epochs = int(params.get("epochs") or 30)
+    elif kind == "mstcnpp":
+        cnn_cfg = {"d_model": 128, "num_stages": 3, "dilations": [1, 2, 4, 8, 16], "dropout": 0.2, **(spec.get("model_params") or {})}
+        cnn_epochs = int(cnn_cfg.pop("epochs", 15))
+    elif kind == "asformer":
+        cnn_cfg = {
+            "d_model": int(params.get("d_model") or 256),
+            "nhead": int(params.get("nhead") or 8),
+            "num_layers": int(params.get("num_layers") or 5),
+            "dim_ff": int(params.get("dim_ff") or 768),
+            "dilations": list(params.get("dilations") or [1, 2, 4, 8]),
+            "dropout": float(params.get("dropout") if params.get("dropout") is not None else 0.20),
+            "pretrained_backbone": params.get("pretrained_backbone"),
+        }
+        cnn_epochs = int(params.get("epochs") or 28)
+    else:
+        cnn_cfg, cnn_epochs = (None, 0)
+    is_dl = kind in ("cnn", "resnet_bigru", "asformer", "mstcnpp")
+    if kind in ("xgb", "cnn", "resnet_bigru", "asformer", "mstcnpp"):
         fine = []          # GBDT / CNN 直接训归并后的类别，见 XGB_DEFAULTS 上面的说明
     run = spec["run_name"]
     drop_level = bool(spec.get("drop_gravity_level"))
@@ -1200,7 +1269,7 @@ def main(a):
     print(f"  细分训练、合并输出：{fine or '不用'}")
     print(f"  输出校准：{ {c: s for c, s in zip(classes, scale) if s != 1} or '不用'}")
     print(f"  XGBoost：{xgb_kw}" if kind == "xgb" else
-          f"  1D-CNN：{cnn_cfg}，{cnn_epochs} 轮" if kind == "cnn" else f"  随机森林：{rf_kw}")
+          f"  {kind}：{cnn_cfg}，{cnn_epochs} 轮" if is_dl else f"  随机森林：{rf_kw}")
     print("=" * 60, flush=True)
 
     # 1. 片段
@@ -1241,10 +1310,11 @@ def main(a):
         print(f"  ⚠ {m}")
 
     # 3. 窗口 + 特征：训练用的（短片段左右挪）和算指标用的（不挪）
-    if kind == "cnn":
+    if is_dl:
         # CNN 直接吃方向无关变换后的原始窗口，193 维手工特征（给 XGB / RF 的）用不上——百万级窗口时这一步要好几分钟。
         # 边切边变换，验证窗口 = 训练数组前 n_ev 个（切片，不复制）：几百万窗口时省一半以上内存
-        Xtr_m, seg_tr, n_ev = make_windows_cnn_cached(tls, W, S, 2, hz, axes)
+        channel_mode = str(spec.get("channel_mode") or "inv")
+        Xtr_m, seg_tr, n_ev = make_windows_cnn_cached(tls, W, S, 2, hz, axes, channel_mode=channel_mode)
         Xev_m, seg_ev = Xtr_m[:n_ev], seg_tr[:n_ev]
         F_tr = F_ev = None
         print(f"▶ 窗口数组 {Xtr_m.nbytes / 1024 ** 3:.1f} GB（验证窗口共用前 {n_ev} 个）", flush=True)
@@ -1279,7 +1349,7 @@ def main(a):
         print(f"  {classes[c]:<8} {int((y_ev == c).sum()):>7} 窗")
 
     gate = None
-    if kind == "cnn":
+    if is_dl:
         mot_tr, mot_ev = motion_of(Xtr_m), motion_of(Xev_m)
         gate = fit_motion_gate(mot_tr, back_arr[yf_tr], classes, still_g)
         print(f"▶ 动作门：{gate}", flush=True)
@@ -1301,7 +1371,7 @@ def main(a):
             tr = ~np.isin(g_tr, list(test_g))
             fold_hist = None
             def _feats(Xraw):
-                if kind == "cnn":
+                if is_dl:
                     return _map_inv_chunked(Xraw), None
                 Xm_, F_ = featurize(Xraw, hz)
                 return Xm_, (blank_features(F_, fmask) if drop_level else F_)
@@ -1310,9 +1380,9 @@ def main(a):
                 def _pred(Xm_, F_, m=m, mc=mc):
                     p_ = xgb_proba(m, mc, F_, len(classes)) * scale[None, :]
                     return p_ / p_.sum(1, keepdims=True)
-            elif kind == "cnn":
+            elif is_dl:
                 net, mu, sd, fold_hist = fit_cnn(Xtr_m, back_arr[yf_tr[tr]], len(classes), cnn_cfg, cnn_epochs, seed=k,
-                                                 idx=np.flatnonzero(tr))
+                                                 idx=np.flatnonzero(tr), arch=kind)
                 def _pred(Xm_, F_, net=net, mu=mu, sd=sd):
                     p_ = cnn_proba(net, mu, sd, Xm_) * scale[None, :]
                     return apply_motion_gate(p_ / p_.sum(1, keepdims=True), motion_of(Xm_), gate)
@@ -1338,7 +1408,13 @@ def main(a):
                 if cw is None:
                     continue
                 Xc, st_c, _span = cw
-                Xm_c, F_c = _feats(Xc)
+                if is_dl and str(spec.get("channel_mode") or "inv") == "inv_pose":
+                    from gravity_align import compute_session_pose_channels, map_channels
+                    _pf = compute_session_pose_channels(tl["x"][:, :3], hz=hz, good_mask=~tl["bad"])
+                    _off = int(tl.get("off", 0)); _pw = np.stack([_pf[int(si) - _off:int(si) - _off + W] for si in st_c]).astype(np.float32)
+                    Xm_c, F_c = map_channels(Xc, "inv_pose", True, pose_windows=_pw), None
+                else:
+                    Xm_c, F_c = _feats(Xc)
                 P_c = _pred(Xm_c, F_c)
                 # 代码根目录（label_service 在这里），不是 --repo（产物目录，测试里是临时目录）
                 pred_seg = postprocess_segments(P_c, st_c, tl["t0"], classes, W, S, hz,
@@ -1390,13 +1466,14 @@ def main(a):
         n_trees = len(model.get_booster().get_dump())
         print(f"▶ 全量训练完成：{n_trees} 棵树（{xgb_kw['n_estimators']} 轮 × {len(classes)} 类），{n_nodes} 个节点", flush=True)
         bad = sorted(used & set(np.flatnonzero(fmask).tolist())) if drop_level else []
-    elif kind == "cnn":
+    elif is_dl:
         yc = back_arr[yf_tr]
         if len(set(yc.tolist())) != len(classes):
             sys.exit(f"全部数据里缺类别 {[classes[i] for i in set(range(len(classes))) - set(yc.tolist())]}")
-        model, ch_mean, ch_std, final_hist = fit_cnn(Xtr_m, yc, len(classes), cnn_cfg, cnn_epochs, seed=0)
+        model, ch_mean, ch_std, final_hist = fit_cnn(Xtr_m, yc, len(classes), cnn_cfg, cnn_epochs, seed=0, arch=kind)
         curves["final"] = final_hist
-        model = bake_cnn_scale(model, scale)
+        if kind == "cnn":
+            model = bake_cnn_scale(model, scale)
         n_nodes = int(sum(p.numel() for p in model.parameters()))
         print(f"▶ 全量训练完成：1D-CNN {cnn_cfg}，{n_nodes} 个参数（int8 ≈ {n_nodes / 1024:.0f} KB）", flush=True)
         bad = []
@@ -1417,7 +1494,7 @@ def main(a):
     os.makedirs(out_dir, exist_ok=True)
     meta = {"hz": hz, "window_size": W, "stride": S, "n_channels": str(Xev_m.shape[2]), "classes": str(classes),
             "split_strategy": "group_day_imu", "label_mode": "segment", "gravity_aligned": "True",
-            "channel_mode": "inv", "dataset": "custom", "rot_aug": "0"}
+            "channel_mode": str(spec.get("channel_mode") or "inv"), "dataset": "custom", "rot_aug": "0"}
     ho = holdout if holdout is not None else np.arange(len(y_ev))
     for split in ("train", "val", "test"):
         np.savez_compressed(os.path.join(proc_dir, f"{split}.npz"), X=Xev_m[ho], y=y_ev[ho],
@@ -1425,11 +1502,11 @@ def main(a):
 
     result = {
         "hz": hz, "model": kind, "pipeline": "v2",
-        "classes": classes, "gravity_aligned": True, "channel_mode": "inv",
+        "classes": classes, "gravity_aligned": True, "channel_mode": str(spec.get("channel_mode") or "inv"),
         "window_size": W, "stride": S, "window_s": round(W / hz, 3), "stride_s": round(S / hz, 3),
         "label_mode": "segment", "n_channels": int(Xev_m.shape[2]),
         "fine_labels": fine, "train_classes": names, "class_scale": {c: float(s) for c, s in zip(classes, scale)},
-        **({"xgb": xgb_kw} if kind == "xgb" else {"cnn": {**cnn_cfg, "epochs": cnn_epochs}} if kind == "cnn"
+        **({"xgb": xgb_kw} if kind == "xgb" else {kind: {**cnn_cfg, "epochs": cnn_epochs}} if is_dl
            else {"rf": {k: v for k, v in rf_kw.items() if k != "n_jobs"}}),
         "n_nodes": n_nodes, "motion_gate": gate, "target": target,
         # 训练时置成常数的特征（树里一次都不用）；推理照常算完整的特征向量
@@ -1560,15 +1637,15 @@ def main(a):
               (f"；按事件(IoU≥0.5) 查全 {result['scratch_events']['recall']} 查准 {result['scratch_events']['precision']}"
                f" F1 {result['scratch_events']['f1']}"
                if "scratch_events" in result else ""))
-    if kind == "cnn":
+    if is_dl:
         # 跟 src/dl/train.py 同一套产物：dl_cnn_best.pt（state_dict）+ dl_cnn_best.json（推理元数据）
         # + dl_cnn.json（指标）。平台推理（infer_csv_scratch._load_dl_model）和端侧导出（algo_tinyml
         # export_train.export_cnn）都认这一套
         import torch
         path = os.path.join(out_dir, "dl_cnn_best.pt")
         torch.save(model.state_dict(), path)
-        infer_meta = {"model": "cnn", "hz": hz, "window_size": W, "stride": S, "n_channels": int(Xev_m.shape[2]),
-                      "classes": classes, "gravity_aligned": True, "channel_mode": "inv", "label_mode": "segment",
+        infer_meta = {"model": kind, "hz": hz, "window_size": W, "stride": S, "n_channels": int(Xev_m.shape[2]),
+                      "classes": classes, "gravity_aligned": True, "channel_mode": str(spec.get("channel_mode") or "inv"), "label_mode": "segment",
                       "m2m": False, "ch_mean": ch_mean.tolist(), "ch_std": ch_std.tolist(), "model_cfg": cnn_cfg,
                       "remap": None, "motion_gate": gate, "pipeline": "v2"}
         with open(os.path.join(out_dir, "dl_cnn_best.json"), "w", encoding="utf-8") as f:

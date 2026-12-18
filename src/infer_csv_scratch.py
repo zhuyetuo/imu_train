@@ -36,7 +36,7 @@ import pandas as pd
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "data"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "ml"))
 
-from gravity_align import channel_mode_of, map_channels
+from gravity_align import channel_mode_of, map_channels, compute_session_pose_channels
 from hzutil import n_points, parse_hz, rate_ratio
 from features import extract_features
 
@@ -330,7 +330,7 @@ def infer_file(path, model, classes, window_size, stride, device_hz, model_hz, g
     # **喂几个通道要跟模型训练时一致。** n_channels 是含姿态角那两列的总数
     # （6 轴 → 8，3 轴 → 5），所以传感器通道是它减 2。拿 6 轴数据喂 3 轴模型
     # （或反过来）特征维数就对不上，轻则报错，重则悄悄算出一串没意义的数。
-    sensor_ch = max(3, int(n_channels) - 2)
+    sensor_ch = max(3, int(n_channels) - (4 if channel_mode == "inv_pose" else 2))
     data_in = acc_ds if sensor_ch <= 3 else np.concatenate([acc_ds, gyro_ds], axis=1)
     # 先扔掉没有真实信号的样本（采集端断连时的空值 / 六轴全 0 占位行），
     # 再对剩下的每一段独立滑窗。掉线段里一个窗口都不会有，窗口也不会横跨
@@ -343,7 +343,12 @@ def infer_file(path, model, classes, window_size, stride, device_hz, model_hz, g
         return
 
     # 模型输入：训练时怎么映射的这里就怎么映射（tilt / inv，见 gravity_align.map_channels）
-    X_aligned = map_channels(X, channel_mode, gravity_aligned)
+    if channel_mode == "inv_pose":
+        pose_full = compute_session_pose_channels(acc_ds, hz=model_hz, good_mask=good_ds)
+        pose_w = np.stack([pose_full[si:si + window_size] for si in start_indices]).astype(np.float32)
+        X_aligned = map_channels(X, channel_mode, gravity_aligned, pose_windows=pose_w)
+    else:
+        X_aligned = map_channels(X, channel_mode, gravity_aligned)
 
     # 提取特征 + 预测——DL模型直接吃X_aligned这个原始窗口数组（模型内部
     # 自己学卷积/时序特征，不需要ml/features.py那套手工统计特征），

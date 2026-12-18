@@ -114,7 +114,7 @@ def append_raw_tilt_batch(X: np.ndarray) -> np.ndarray:
 #   jerk  = |a_t − a_{t−1}|      第一个样本记 0
 # 通道数和排布跟 tilt 一样（3 轴 5 路、6 轴 8 路，前面是「传感器」通道、最后两路是角度类），
 # 特征提取（时域全部通道 / 频域前 n_sensor 路）一行不用改；端侧 C 见 algo_tinyml core/tm_imu.c。
-CHANNEL_MODES = ("tilt", "inv")
+CHANNEL_MODES = ("tilt", "inv", "inv_pose")
 
 
 def invariant_channels(window: np.ndarray) -> np.ndarray:
@@ -142,13 +142,97 @@ def invariant_channels(window: np.ndarray) -> np.ndarray:
     return np.stack(cols, axis=1).astype(np.float32)
 
 
-def map_channels(X: np.ndarray, channel_mode: str = "tilt", use_gravity_align: bool = True) -> np.ndarray:
+
+
+def compute_session_pose_channels(
+    acc: np.ndarray,
+    hz: float = 50.0,
+    good_mask: np.ndarray | None = None,
+) -> np.ndarray:
+    """计算相对整段记录基线重力的 2 路方向无关姿态通道（纯 3 轴加速度计即可算，端侧/服务端通用）：
+      ch0: tilt_rel = arccos(clip(u_1s(t) · g_base, -1, 1)) / pi  ∈ [0, 1]（低头倾角，进食≈0.20, 饮水≈0.33, 普通活动≈0.11）
+      ch1: tilt_std = 局部 2s 倾角标准差（饮水≈0.008 极稳, 进食≈0.030 稳低头, 走动/嗅闻高抖动）
+    对项圈任意 3D 固定佩戴旋转严格不变（u_1s 与 g_base 同步旋转，点积不变）。
+    """
+    n = len(acc)
+    if n == 0:
+        return np.zeros((0, 2), dtype=np.float32)
+    a = np.asarray(acc[:, :3], dtype=np.float64)
+    if good_mask is not None and len(good_mask) == n and np.any(good_mask):
+        valid = a[good_mask]
+    else:
+        valid = a
+    step = max(1, len(valid) // 10000)
+    vs = valid[::step]
+    vn = np.linalg.norm(vs, axis=1, keepdims=True)
+    vu = vs[vn[:, 0] >= 1e-6] / vn[vn[:, 0] >= 1e-6]
+    if len(vu) == 0:
+        g_base = np.array([0.0, 0.0, 1.0])
+    else:
+        # 两步球面截尾均值：抗离群值且严格满足 SO(3) 3D 旋转等变性
+        g0 = vu.mean(axis=0)
+        g0n = float(np.linalg.norm(g0))
+        g0 = g0 / g0n if g0n >= 1e-6 else np.array([0.0, 0.0, 1.0])
+        dots0 = vu @ g0
+        thr = float(np.percentile(dots0, 30))
+        inl = vu[dots0 >= thr]
+        g1 = inl.mean(axis=0) if len(inl) else g0
+        g1n = float(np.linalg.norm(g1))
+        g_base = g1 / g1n if g1n >= 1e-6 else g0
+
+    # 1s 滑动平均估计瞬时重力向量（O(N) cumsum）
+    w1 = max(1, int(round(hz * 1.0)))
+    pad_l = w1 // 2
+    pad_r = w1 - 1 - pad_l
+    ap = np.pad(a, ((pad_l, pad_r), (0, 0)), mode="edge")
+    cs = np.vstack([np.zeros((1, 3), dtype=np.float64), np.cumsum(ap, axis=0)])
+    g_1s = (cs[w1:] - cs[:-w1]) / float(w1)
+    g_1s_n = np.linalg.norm(g_1s, axis=1, keepdims=True)
+    u_1s = g_1s / np.maximum(g_1s_n, 1e-6)
+    dots = np.clip(u_1s @ g_base, -1.0, 1.0)
+    tilt_rel = np.arccos(dots) / np.pi  # [0, 1]
+
+    # 2s 局部倾角标准差（O(N) cumsum）
+    w2 = max(2, int(round(hz * 2.0)))
+    p2_l = w2 // 2
+    p2_r = w2 - 1 - p2_l
+    tp = np.pad(tilt_rel, (p2_l, p2_r), mode="edge")
+    cs1 = np.concatenate([[0.0], np.cumsum(tp)])
+    cs2 = np.concatenate([[0.0], np.cumsum(tp * tp)])
+    m1 = (cs1[w2:] - cs1[:-w2]) / float(w2)
+    m2 = (cs2[w2:] - cs2[:-w2]) / float(w2)
+    tilt_std = np.sqrt(np.maximum(m2 - m1 * m1, 0.0))
+
+    return np.stack([tilt_rel, tilt_std], axis=1).astype(np.float32)
+
+
+def map_channels(X: np.ndarray, channel_mode: str = "tilt", use_gravity_align: bool = True, pose_windows: np.ndarray | None = None) -> np.ndarray:
     """原始窗口 (N, T, C) → 模型输入 (N, T, n_sensor+2)。训练、推理、端侧对照都走这一个函数，
     别在调用处自己拼（以前每处各拼一遍，3 轴时有两处取错了列）。"""
     if channel_mode not in CHANNEL_MODES:
         raise ValueError(f"channel_mode 只能是 {CHANNEL_MODES}，收到 {channel_mode!r}")
     if X.ndim != 3:
         return X
+    if channel_mode == "inv_pose":
+        base = map_channels(X, "inv", use_gravity_align)
+        if len(X) == 0:
+            return np.empty((0, X.shape[1], base.shape[2] + 2), dtype=np.float32)
+        if pose_windows is not None and len(pose_windows) == len(X):
+            pw = np.asarray(pose_windows, dtype=np.float32)
+        else:
+            # 兜底：若未传整段姿态窗口，用本批中位重力估计相对倾角
+            g_all = X[:, :, :3].reshape(-1, 3)
+            g_med = np.median(g_all[::max(1, len(g_all) // 5000)], axis=0)
+            gn = float(np.linalg.norm(g_med))
+            gb = g_med / gn if gn >= 1e-6 else np.array([0.0, 0.0, 1.0])
+            pw = np.zeros((len(X), X.shape[1], 2), dtype=np.float32)
+            for i in range(len(X)):
+                a = X[i, :, :3].astype(np.float64)
+                un = np.maximum(np.linalg.norm(a, axis=1, keepdims=True), 1e-6)
+                tr = np.arccos(np.clip((a / un) @ gb, -1.0, 1.0)) / np.pi
+                pw[i, :, 0] = tr
+                pw[i, :, 1] = float(np.std(tr))
+        return np.concatenate([base, pw], axis=2).astype(np.float32)
     if channel_mode == "inv":
         n_out = (6 if X.shape[2] >= 6 else 3) + 2
         if len(X) == 0:
