@@ -83,6 +83,8 @@ async def lifespan(app: FastAPI):
     registry.set_default(model_path, _bundle, _pool)
     registry.load_extra(config.EXTRA_MODELS)
     for _etag, _epath in [
+        ("edge_tiny_mstcn_s_4cls", "/app/results/edge_kd_25hz_3ax_tiny_mstcn_s_4cls/dl_cnn_best.pt"),
+        ("edge_tiny_mstcn_s_4cls_s050", "/app/results/edge_kd_25hz_3ax_tiny_mstcn_s_4cls_s050/dl_cnn_best.pt"),
         ("edge_tiny_mstcn_l", "/app/results/edge_kd_25hz_3ax_tiny_mstcn_pro_all/dl_cnn_best.pt"),
         ("edge_tiny_mstcn_s", "/app/results/edge_kd_25hz_3ax_tiny_mstcn/dl_cnn_best.pt"),
         ("edge_tiny_mstcn_n", "/app/results/edge_kd_25hz_3ax_tiny_mstcn_n/dl_cnn_best.pt"),

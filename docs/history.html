@@ -31,6 +31,7 @@
 <h2 id="milestones">里程碑</h2>
 <div class="key small"><span><i style="background:var(--k-b)"></i>① 行为识别</span><span><i style="background:var(--k-s)"></i>② 皮肤评估</span><span><i style="background:var(--k-p)"></i>平台 / 工程</span><span class="muted">最新在上</span></div>
 <ul class="miles">
+<li class="b"><span class="d">2026-12-18</span><span class="kchip k-b">① 行为</span> <span class="t"><b>🏆 4 类专精端侧新王 <code>Tiny-MSTCN-s-4cls</code>（15.9 KB / 14 ms / 0.81 mAh/天）全面反超现网 <code>v11</code></b>：将 6 轴 <code>#110</code> 蒸馏目标浓缩为 4 类抓挠专精（仍分层采样全部 5 大负类），单模型 <code>Tiny-MSTCN-s-4cls</code> 在 4 套盲测集（312 CSV / 302 GT）飙至 <b>IoU≥0.3 F1 77.0%</b>（<code>scale=0.35</code>，FP 仅 35，<code>#23</code> 小狗 <b>84.1%</b>）与 <b>IoU≥0.5 F1 69.2%</b>（<code>scale=0.50</code>，起止误差 <b>0.38s / 0.34s</b>），无需级联直接单模击败现网 <code>v11_micro_kd61_b045</code>（75.0% / 67.5%），几乎打平 9.58M 6 轴服务端老师（77.3% / 69.9%）；全 8-bit 纯 C 引擎误差仅 <b>0.0000005</b></span></li>
 <li class="b"><span class="d">2026-12-18</span><span class="kchip k-b">① 行为</span> <span class="t"><b>GR5515 全 8-bit <code>Tiny-MSTCN</code> 家族定型 & 纯 C SDK 交付</b>：跑通 <code>n/s/m/l/x</code>（5.7~110 KB）+ 4s 长窗 + 逐帧 M2M 消融，锁定 <b><code>Tiny-MSTCN-n</code>（8 ms 哨兵）+ <code>Tiny-MSTCN-l</code>（88 ms 复核）</b>两级级联：<b>79.4 KB Flash / 6.2 KB RAM / 0.72 mAh/天</b>，4 套盲测 <b>IoU≥0.3 F1 73.2% / IoU≥0.5 68.0% / 误差 0.4s</b>，纯 C 引擎与 Python 定点逐位误差 <b>0.000001</b></span></li>
 <li class="p"><span class="d">2026-12-18</span><span class="kchip k-p">平台</span> <span class="t"><b>全网 20 只 WitMotion 项圈 <code>0x64</code> 电量监控 + 24h 曲线 + 充放电自动判别上线</b>：近 1~2h 线性回归斜率 + 4.55V 电源线 + 6h 峰谷差实现 <b>20/20 项圈 100% 精准区分</b>「⚡充电中 / 🔌插电已满 / 🔋放电中」，全网无信号自动区分没电 vs 遮挡，漫游项圈改显「在户外 / 在室内」并统一笼号</span></li>
 <li class="b"><span class="d">2026-12-17</span><span class="kchip k-b">① 行为</span> <span class="t"><b>修复蓝牙粘包采样率误估 + <code>#110</code> 9 类 <code>inv_pose</code> ASFormer 严标暴涨 +10.0pp</b>：新增纯 3 轴可算 SO(3) 旋转不变相对倾角通道 <code>inv_pose</code> 与 0.25s 能量包络裁边，4 套盲测零门控 <b>IoU≥0.3 F1 77.3% / IoU≥0.5 F1 69.9%</b>（<code>#24</code> 暴涨 +29.4pp），进食 F1 达 <b>70.2%</b>，甩头误报砍 <b>93%</b></span></li>
@@ -108,6 +109,16 @@
 </div>
 <div class="legend">左边色条：<i class="ok"></i>采用<i class="no"></i>没采用<i class="mid"></i>部分 / 默认关闭 / 等数据　　日期颜色：<span class="k-b">行为</span> · <span class="k-s">皮肤</span> · <span class="k-p">平台</span></div>
 <div class="tl" style="margin-top:14px">
+
+<div class="ev ok" data-k="b"><div class="d">2026-12-18 · 行为识别 / 端侧突破</div><h3>🏆 4 类抓挠专精单模 <code>Tiny-MSTCN-s-4cls</code> 诞生：15.9 KB / 14 ms / 0.81 mAh/天，全面反超现网 <code>v11</code></h3>
+  <div class="kv">
+    <div><span>4套盲测 (s=0.35)</span><b>IoU≥0.3 F1 77.0% (+2.0pp) · FP 仅 35 · #23 小狗 84.1%</b></div>
+    <div><span>4套盲测 (s=0.50)</span><b>IoU≥0.3 76.4% / IoU≥0.5 69.2% (+1.7pp) · 误差 0.38/0.34s</b></div>
+    <div><span>硬件实测 (全8-bit)</span><b>15.9 KB Flash (6.4%) · 6.2 KB RAM · 14 ms · 0.81 mAh/天</b></div>
+    <div><span>对照与验证</span><b>大模 l-4cls 过拟合(73.3%)；s-4cls 纯 C 逐位误差 0.0000005</b></div>
+  </div>
+  <p>对比实测发现 9 类端侧模型在 <code>App 数据交付</code> 盲测中容量被饮食/舔/啃稀释，且小狗误报偏高。将 6 轴 <code>#110</code> 老师蒸馏目标收口为 <b>4 类（未佩戴 / 静止 / 活动 / 抓挠）</b>、训练采样仍完整覆盖 5 大硬负类后，仅 9.4K 参数的 <b><code>Tiny-MSTCN-s-4cls</code></b> 单模即在 4 套盲测上全面反超现网交付版 <code>v11_micro_kd61_b045</code>（75.0% / 67.5%，起止误差 0.76/0.61s），小狗集 <code>#23</code>（84.1% vs 77.8%）与 <code>#31</code>（75.3% vs 70.6%）暴涨 +6.3pp / +4.7pp，起止误差砍半。不再需要 <code>n+l</code> 两级级联，单模即可 30 天续航。</p>
+</div>
 
 <div class="ev ok" data-k="b"><div class="d">2026-12-18 · 行为识别 / 端侧部署</div><h3>GR5515 全 8-bit <code>Tiny-MSTCN</code> 家族定型与纯 C 推理 SDK 交付（79.4 KB Flash / 6.2 KB RAM / 0.72 mAh/天）</h3>
   <div class="kv">

@@ -17,6 +17,8 @@ MODELS = [
     ("n", "/app/results/edge_kd_25hz_3ax_tiny_mstcn_n"),
     ("s", "/app/results/edge_kd_25hz_3ax_tiny_mstcn"),
     ("l", "/app/results/edge_kd_25hz_3ax_tiny_mstcn_pro_all"),
+    ("s_4cls", "/app/results/edge_kd_25hz_3ax_tiny_mstcn_s_4cls"),
+    ("s_4cls_s050", "/app/results/edge_kd_25hz_3ax_tiny_mstcn_s_4cls_s050"),
 ]
 
 S_IN   = 4.0 / 127.0   # normalized input in [-4, +4] -> int8 [-127, 127]

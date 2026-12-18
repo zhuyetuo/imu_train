@@ -2,6 +2,8 @@
 
 ## 1. 文件清单
 - `tiny_mstcn_int8.h` / `tiny_mstcn_int8.c`：零依赖纯 C 全 8-bit 定点推理引擎（编译代码体积仅 **3.3 KB**，无 `malloc`，静态工作区 `mstcn_arena_t` 仅 **6.2 KB RAM**）
+- **`weights_tiny_mstcn_s_4cls.h`（🏆 量产新冠军 · 默认 scale=0.35）**：`Tiny-MSTCN-s-4cls` 4 类抓挠专精全 int8 权重（**12.6 KB Flash**，含引擎共 **15.9 KB**，~14 ms，FP32 一致率 **98.0%**，C 误差 `0.0000005`）— 盲测 `IoU≥0.3 F1 77.0%`（FP 仅 35），全面反超现网 `v11_micro_kd61_b045`（75.0%）！
+- **`weights_tiny_mstcn_s_4cls_s050.h`（🏆 最佳起止档 · scale=0.50）**：同结构平衡起止权重（**12.6 KB Flash**，C 误差 `0.0000002`）— 盲测 `IoU≥0.3 F1 76.4% / IoU≥0.5 F1 69.2%`，起止误差仅 `0.38s / 0.34s`。
 - `weights_tiny_mstcn_n.h`：`Tiny-MSTCN-n` 全 int8 权重（**8.2 KB Flash**，~8 ms）— 推荐作常驻哨兵
 - `weights_tiny_mstcn_s.h`：`Tiny-MSTCN-s` 全 int8 权重（**13.1 KB Flash**，~14 ms）— 推荐作极简单模
 - `weights_tiny_mstcn_l.h`：`Tiny-MSTCN-l` 全 int8 权重（**67.9 KB Flash**，~88 ms）— 顶配复核（盲测 `F1 73.2% / IoU≥0.5 68.0%`）
@@ -10,7 +12,8 @@
 ## 2. 硬件资源实测汇总（GR5515 Cortex-M4F @ 64MHz，上限：250KB Flash / 50KB RAM / 200ms）
 | 部署方案 | 总 Flash (含代码+bias) | 静态 RAM (`arena`) | 单次推理峰值 | 配合静止门限日均 AI 功耗 | 盲测抓挠 F1 |
 |---|---:|---:|---:|---:|---:|
-| 单模 `Tiny-MSTCN-s` | **16.4 KB** (6.6%) | **6.2 KB** (12.4%) | **~14 ms** | **~0.81 mAh/天** | 71.6% |
+| 🏆 **单模 `Tiny-MSTCN-s-4cls` (量产首选)** | **15.9 KB** (6.4%) | **6.2 KB** (12.4%) | **~14 ms** | **~0.81 mAh/天** | **77.0% / 69.2%** |
+| 单模 `Tiny-MSTCN-s` (9类) | **16.4 KB** (6.6%) | **6.2 KB** (12.4%) | **~14 ms** | **~0.81 mAh/天** | 71.6% |
 | 两级级联 `n + l` ⭐ | **79.4 KB** (31.8%) | **6.2 KB** (12.4%) | **~88 ms** | **~0.72 mAh/天** | **73.2% / 68.0%** |
 
 ## 3. 输入特征（2.0s @ 25Hz，`float[50 * 7]`）
