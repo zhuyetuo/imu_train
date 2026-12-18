@@ -127,6 +127,19 @@ def collect_segments(datasets: list[dict], nas_root: str, remap: dict, classes: 
     """所有数据集的片段：(csv 绝对路径, start_ms, end_ms, 训练类别名, 归并后类别名, sample_code, 数据集名)"""
     from datetime import datetime
 
+    # 防数据泄漏：默认自动剔除独立测试集 (#23/#24/#31/#32) 里的 CSV
+    blind_excl = set()
+    if os.environ.get("DISABLE_BLIND_EXCLUDE", "0") != "1":
+        excl_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "config", "blind_test_exclude.txt")
+        if os.path.exists(excl_file):
+            with open(excl_file, encoding="utf-8") as ef:
+                for line in ef:
+                    s = line.strip()
+                    if s and not s.startswith("#"):
+                        blind_excl.add(s)
+    skipped_blind_tasks = 0
+    skipped_blind_csvs = set()
+
     segs = []
     for ds in datasets:
         with open(ds["export_json"], encoding="utf-8") as f:
@@ -135,6 +148,11 @@ def collect_segments(datasets: list[dict], nas_root: str, remap: dict, classes: 
             data = t.get("data") or {}
             rel = data.get("csv")
             if not rel:
+                continue
+            bname = os.path.basename(rel)
+            if bname in blind_excl:
+                skipped_blind_tasks += 1
+                skipped_blind_csvs.add(bname)
                 continue
             path = rel if os.path.isabs(rel) else os.path.join(nas_root, rel)
             for ann in t.get("annotations") or []:
@@ -152,6 +170,8 @@ def collect_segments(datasets: list[dict], nas_root: str, remap: dict, classes: 
                                      start=v.get("start"), end=v.get("end"), name=train_name, coarse=coarse,
                                      leaf=leaf, sample_code=data.get("sample_code") or os.path.basename(path),
                                      dataset=ds["name"], source_hz=ds.get("source_hz")))
+    if skipped_blind_tasks > 0:
+        print(f"  [防泄漏] 已自动剔除独立测试集 {skipped_blind_tasks} 个任务 ({len(skipped_blind_csvs)} 条 CSV)，确保真盲测零泄漏", flush=True)
     return segs
 
 
