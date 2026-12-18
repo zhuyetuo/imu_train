@@ -23,10 +23,121 @@
 <div class="wrap">
 
 <header>
-  <div class="eyebrow">第一步 · 行为识别 · 更新于 2026-11-23</div>
+  <div class="eyebrow">第一步 · 行为识别 · 更新于 2026-12-18</div>
   <h1>从项圈 IMU 里认出抓挠、舔、甩头、吃喝和休息</h1>
   <p class="lead">项圈里有一颗 6 轴 IMU（加速度 + 陀螺仪）。这一步的输出是一串<strong>行为事件</strong>（几点几分、抓了多久、多大把握），交给第二步皮肤评估去算“这只狗今天抓得正不正常”。核心是<strong>把抓挠找准，同时把误报压低</strong>：误报会直接把皮肤评分抬高。</p>
 </header>
+
+<h2 id="latest-202612">2026-12-18 最新模型横向对比（服务端 + 端侧全系列）</h2>
+<p>以下所有模型均在 <b>#23（影棚小犬）/ #24（影棚中大犬）/ #31（深圳小犬）/ #32（深圳中大犬）</b> 共 312 条盲测 CSV、<b>302 段真值</b>上<b>零门控</b>同台评测，统一采用 <code>inv_pose</code>（SO(3) 3D 旋转不变相对倾角通道）。</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>定位 / 模型</th>
+      <th>输入 · 输出形态</th>
+      <th>Flash / RAM / 单次耗时</th>
+      <th>IoU≥0.3 F1</th>
+      <th>IoU≥0.5 F1</th>
+      <th>中位 IoU / 起止误差</th>
+      <th>结论</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>服务端 #110 ASFormer ⭐</b><br><span class="muted">9 类（含吃喝舔啃甩头）</span></td>
+      <td>6 轴 50Hz · 4s · <b>M2O 整窗</b></td>
+      <td>~2 MB / GPU</td>
+      <td><b>77.3%</b></td>
+      <td><b>69.9%</b><br><span class="muted">(+10.0pp vs #101)</span></td>
+      <td>0.78 / 0.67s·0.62s</td>
+      <td><span class="state ok">服务端主力 & 蒸馏老师</span></td>
+    </tr>
+    <tr>
+      <td><b>服务端 #105 / #107</b><br><span class="muted">10 类含吠叫 ASFormer / MS-TCN++</span></td>
+      <td>6 轴 50Hz · 4s/2s · <b>M2O 整窗</b></td>
+      <td>~2 MB / GPU</td>
+      <td>—<br><span class="muted">甩头暴涨 10×</span></td>
+      <td>—<br><span class="muted">吠叫 F1 20.8%</span></td>
+      <td>—</td>
+      <td><span class="state mid">纯 IMU 听不见吠叫，已移除吠叫</span></td>
+    </tr>
+    <tr>
+      <td><b>端侧 Tiny-MSTCN-l ⭐</b><br><span class="muted">#110 蒸馏 · 顶配复核</span></td>
+      <td>3 轴 25Hz · 2s · <b>M2O 整窗</b></td>
+      <td>71.2 KB / <b>6.2 KB</b> / 88 ms<br><span class="muted">n+l 级联 79.4 KB · 0.72 mAh/天</span></td>
+      <td><b>73.2%</b><br><span class="muted">TP 211 / FP 59</span></td>
+      <td><b>68.0%</b></td>
+      <td><b>0.85</b> / <b>0.43s·0.38s</b><br><span class="muted">时长比 1.00×</span></td>
+      <td><span class="state ok">全 8-bit SDK 定型</span></td>
+    </tr>
+    <tr>
+      <td><b>端侧 Tiny-MSTCN-m</b></td>
+      <td>3 轴 25Hz · 2s · <b>M2O 整窗</b></td>
+      <td>30.3 KB / 6.2 KB / 45 ms</td>
+      <td>72.8%</td>
+      <td>65.3%</td>
+      <td>0.84 / 0.43s·0.38s</td>
+      <td><span class="state mid">中档备选</span></td>
+    </tr>
+    <tr>
+      <td><b>端侧 Tiny-MSTCN-s</b><br><span class="muted">极简单模推荐</span></td>
+      <td>3 轴 25Hz · 2s · <b>M2O 整窗</b></td>
+      <td>16.4 KB / <b>6.2 KB</b> / 14 ms<br><span class="muted">0.81 mAh/天</span></td>
+      <td>71.6%</td>
+      <td>62.3%</td>
+      <td>0.85 / 0.43s·0.33s</td>
+      <td><span class="state ok">全 8-bit SDK 已导</span></td>
+    </tr>
+    <tr>
+      <td><b>端侧 Tiny-MSTCN-n</b><br><span class="muted">常驻哨兵</span></td>
+      <td>3 轴 25Hz · 2s · <b>M2O 整窗</b></td>
+      <td>11.5 KB / <b>6.2 KB</b> / <b>8 ms</b><br><span class="muted">0.47 mAh/天</span></td>
+      <td>69.8%<br><span class="muted">FP 仅 32</span></td>
+      <td>63.9%</td>
+      <td>0.85 / 0.4s</td>
+      <td><span class="state ok">全 8-bit SDK 已导</span></td>
+    </tr>
+    <tr>
+      <td><b>端侧 Tiny-MSTCN-x</b><br><span class="muted">容量上限验证</span></td>
+      <td>3 轴 25Hz · 2s · <b>M2O 整窗</b></td>
+      <td>109.8 KB / 17 KB / 169 ms</td>
+      <td>72.8%<br><span class="muted">FP 77</span></td>
+      <td>66.4%</td>
+      <td>0.84 / 0.43s·0.38s</td>
+      <td><span class="state bad">过拟合饱和，不如 l 档</span></td>
+    </tr>
+    <tr>
+      <td><b>端侧 DS-CNN / CNN+GRU</b><br><span class="muted">同体积架构 PK</span></td>
+      <td>3 轴 25Hz · 2s · <b>M2O 整窗</b></td>
+      <td>~10 KB / ~10 KB / ~15 ms</td>
+      <td>69.9% / 67.4%</td>
+      <td>—</td>
+      <td>—</td>
+      <td><span class="state bad">均弱于 Tiny-MSTCN</span></td>
+    </tr>
+    <tr>
+      <td><b>端侧 Tiny-MSTCN-l-4s</b><br><span class="muted">4 秒长窗消融</span></td>
+      <td>3 轴 25Hz · 4s · <b>M2O 整窗</b></td>
+      <td>57.8 KB / 29.2 KB / 176 ms</td>
+      <td>72.9%</td>
+      <td>66.4%</td>
+      <td>0.80 / 0.61s·0.58s<br><span class="muted">拉胖 1.11×</span></td>
+      <td><span class="state bad">边界拉胖且耗时翻倍</span></td>
+    </tr>
+    <tr>
+      <td><b>端侧 SymTinyMSTCN-l-M2M</b><br><span class="muted">逐帧输出消融</span></td>
+      <td>3 轴 25Hz · 4s · <b>M2M 逐帧</b></td>
+      <td>57.8 KB / 29.2 KB / 176 ms/2s</td>
+      <td>55.7%</td>
+      <td>36.3%</td>
+      <td>0.57 / 1.17s·1.98s</td>
+      <td><span class="state bad">稀疏标注冲突+失 6 轴蒸馏</span></td>
+    </tr>
+  </tbody>
+</table>
+<div class="note"><b>纯 C 全 8-bit 推理引擎已交付</b>（<code>edge/gr5515_int8_sdk/</code>）：权重 <code>int8</code> + 激活全 8-bit <code>uint8 [0,255]</code>，引擎代码仅 <b>3.3 KB</b>、静态工作区 <b>6.2 KB RAM</b>（无 <code>malloc</code>），已用 <code>gcc -O2 -Wall -Wextra</code> 编译并通过 C 与 Python 逐位自测（最大误差 <b>0.000001</b>）。</div>
+
 
 <h2 id="flow">流程</h2>
 <div class="flow">
