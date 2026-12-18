@@ -85,6 +85,46 @@ int mstcn_infer_int8(
     float *out_logits,
     float *out_probs);
 
+
+/* --------------------------------------------------------------------------
+ * 4-State Streaming Viterbi + Scratch Event Post-Processor (~72 bytes RAM)
+ * Matches server viterbi_strict (switch_cost=3.0, gap_merge=1.0s, mean>=0.70)
+ * -------------------------------------------------------------------------- */
+typedef struct {
+  uint32_t start_ms;   /* confirmed scratch start timestamp (ms) */
+  uint32_t end_ms;     /* confirmed scratch end timestamp (ms)   */
+  float    peak_prob;  /* max scratch prob within event          */
+  float    mean_prob;  /* mean scratch prob within event         */
+} mstcn_event_t;       /* 16 bytes — pack directly into BLE batch */
+
+typedef struct {
+  float    dp[4];          /* 4-state Viterbi log-score (re-centered each step) */
+  float    switch_cost;    /* default 3.0f (log-penalty on state switch)        */
+  float    min_mean_prob;  /* default 0.70f (strict scratch quality gate)       */
+  uint32_t merge_gap_ms;   /* default 1000 ms (bridge brief dips <= 1.0s)       */
+  uint32_t min_dur_ms;     /* default 1200 ms (reject <1.2s spikes)             */
+  uint32_t start_ms;
+  uint32_t last_active_ms;
+  float    prob_sum;
+  float    prob_peak;
+  uint16_t win_cnt;
+  uint8_t  in_bout;
+  uint8_t  initialized;
+} mstcn_postproc_t;
+
+void mstcn_postproc_init(mstcn_postproc_t *pp);
+
+/* Feed one window's probs_4[4] (index 3 = scratch) at window center ts_ms.
+ * Returns 1 when a confirmed scratch event closes and populates *ev_out; else 0. */
+int mstcn_postproc_step(
+    mstcn_postproc_t *pp,
+    uint32_t ts_ms,
+    const float probs_4[4],
+    mstcn_event_t *ev_out);
+
+/* Flush any open scratch bout at end of recording. Returns 1 if emitted. */
+int mstcn_postproc_flush(mstcn_postproc_t *pp, mstcn_event_t *ev_out);
+
 #ifdef __cplusplus
 }
 #endif

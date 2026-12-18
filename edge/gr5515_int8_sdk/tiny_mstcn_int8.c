@@ -211,3 +211,108 @@ int mstcn_infer_int8(
   }
   return best_c;
 }
+
+/* --------------------------------------------------------------------------
+ * 4-State Streaming Viterbi + Scratch Event Post-Processor (pure C99, 0 heap)
+ * -------------------------------------------------------------------------- */
+void mstcn_postproc_init(mstcn_postproc_t *pp) {
+  for (int i = 0; i < 4; i++) pp->dp[i] = 0.0f;
+  pp->switch_cost    = 3.0f;
+  pp->min_mean_prob  = 0.70f;
+  pp->merge_gap_ms   = 1000u;
+  pp->min_dur_ms     = 1200u;
+  pp->start_ms       = 0u;
+  pp->last_active_ms = 0u;
+  pp->prob_sum       = 0.0f;
+  pp->prob_peak      = 0.0f;
+  pp->win_cnt        = 0u;
+  pp->in_bout        = 0u;
+  pp->initialized    = 0u;
+}
+
+static int finalize_bout(mstcn_postproc_t *pp, mstcn_event_t *ev_out) {
+  if (!pp->in_bout) return 0;
+  pp->in_bout = 0u;
+  uint32_t dur = (pp->last_active_ms >= pp->start_ms) ? (pp->last_active_ms - pp->start_ms) : 0u;
+  float mean_p = (pp->win_cnt > 0u) ? (pp->prob_sum / (float)pp->win_cnt) : 0.0f;
+  if (dur >= pp->min_dur_ms && mean_p >= pp->min_mean_prob) {
+    if (ev_out) {
+      ev_out->start_ms  = pp->start_ms;
+      ev_out->end_ms    = pp->last_active_ms;
+      ev_out->peak_prob = pp->prob_peak;
+      ev_out->mean_prob = mean_p;
+    }
+    return 1;
+  }
+  return 0;
+}
+
+int mstcn_postproc_step(
+    mstcn_postproc_t *pp,
+    uint32_t ts_ms,
+    const float probs_4[4],
+    mstcn_event_t *ev_out) {
+  float emit[4];
+  for (int k = 0; k < 4; k++) {
+    float p = probs_4[k];
+    if (p < 1e-6f) p = 1e-6f;
+    emit[k] = logf(p);
+  }
+  if (!pp->initialized) {
+    for (int k = 0; k < 4; k++) pp->dp[k] = emit[k];
+    pp->initialized = 1u;
+  } else {
+    float next_dp[4];
+    for (int k = 0; k < 4; k++) {
+      float best = -1e30f;
+      for (int prev = 0; prev < 4; prev++) {
+        float sc = pp->dp[prev] - ((prev == k) ? 0.0f : pp->switch_cost);
+        if (sc > best) best = sc;
+      }
+      next_dp[k] = best + emit[k];
+    }
+    /* Re-center dp to prevent float drift over 30 days of continuous operation */
+    float mx = next_dp[0];
+    for (int k = 1; k < 4; k++) if (next_dp[k] > mx) mx = next_dp[k];
+    for (int k = 0; k < 4; k++) pp->dp[k] = next_dp[k] - mx;
+  }
+
+  int state = 0;
+  float best_s = pp->dp[0];
+  for (int k = 1; k < 4; k++) {
+    if (pp->dp[k] > best_s) { best_s = pp->dp[k]; state = k; }
+  }
+
+  float p_sc = probs_4[3];
+  int emitted = 0;
+  if (state == 3) {
+    if (!pp->in_bout) {
+      pp->in_bout        = 1u;
+      pp->start_ms       = ts_ms;
+      pp->last_active_ms = ts_ms;
+      pp->prob_sum       = p_sc;
+      pp->prob_peak      = p_sc;
+      pp->win_cnt        = 1u;
+    } else if (ts_ms - pp->last_active_ms <= pp->merge_gap_ms) {
+      pp->last_active_ms = ts_ms;
+      pp->prob_sum      += p_sc;
+      if (p_sc > pp->prob_peak) pp->prob_peak = p_sc;
+      pp->win_cnt++;
+    } else {
+      emitted = finalize_bout(pp, ev_out);
+      pp->in_bout        = 1u;
+      pp->start_ms       = ts_ms;
+      pp->last_active_ms = ts_ms;
+      pp->prob_sum       = p_sc;
+      pp->prob_peak      = p_sc;
+      pp->win_cnt        = 1u;
+    }
+  } else if (pp->in_bout && (ts_ms - pp->last_active_ms > pp->merge_gap_ms)) {
+    emitted = finalize_bout(pp, ev_out);
+  }
+  return emitted;
+}
+
+int mstcn_postproc_flush(mstcn_postproc_t *pp, mstcn_event_t *ev_out) {
+  return finalize_bout(pp, ev_out);
+}

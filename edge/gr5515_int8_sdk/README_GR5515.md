@@ -33,3 +33,8 @@
 1. **静止门限**：`acc_std < 0.015g` 直接判 `静止/休息`，跳过 AI（省掉 65% 电量）；
 2. **两级级联**：先跑 `TINY_MSTCN_N_MODEL`（8 ms），仅当 `probs[3] >= 0.25` 时再调用 `TINY_MSTCN_L_MODEL`（88 ms）复核；
 3. **BLE 批量上报**：仅在行为事件结束时写入 16 字节事件记录，凑满 10~15 条或每 10 分钟打包发 1 次（约 200B），蓝牙日耗电 `< 0.05 mAh/天`。
+
+## 6. 板端 4 状态流式 Viterbi 后处理（`mstcn_postproc_step`）
+- 仅占 **`sizeof(mstcn_postproc_t)` ≈ 60 字节 RAM**，零堆内存分配，防 30 天长跑浮点漂移；
+- 推荐量产唯一组合：**`weights_tiny_mstcn_s_4cls_s050.h`**（12.6 KB 权重，盲测 `IoU≥0.3 F1 76.4% / IoU≥0.5 F1 69.2% / 起止误差 0.38s`）+ `mstcn_postproc_step()`；
+- 每次推理得到 `probs[4]` 后喂给 `mstcn_postproc_step(&pp, ts_ms, probs, &ev)`，当返回 `1` 时直接将 16 字节 `mstcn_event_t` 写入 BLE 批量上报队列。
