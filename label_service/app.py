@@ -82,6 +82,14 @@ async def lifespan(app: FastAPI):
     # 只换得掉其中一个
     registry.set_default(model_path, _bundle, _pool)
     registry.load_extra(config.EXTRA_MODELS)
+    for _etag, _epath in [
+        ("edge_tiny_mstcn_l", "/app/results/edge_kd_25hz_3ax_tiny_mstcn_pro_all/dl_cnn_best.pt"),
+        ("edge_tiny_mstcn_s", "/app/results/edge_kd_25hz_3ax_tiny_mstcn/dl_cnn_best.pt"),
+        ("edge_tiny_mstcn_n", "/app/results/edge_kd_25hz_3ax_tiny_mstcn_n/dl_cnn_best.pt"),
+        ("train110", "/app/results/processed_pool_blw_core_50hz__job110/50hz_v2/asformer/dl_cnn_best.pt"),
+    ]:
+        if os.path.exists(_epath):
+            registry.register(_etag, _epath)
     infer_queue.setup(config.INFER_WORKERS, config.INFER_RESERVE)
     # 上次服务停的时候还在跑的训练，进程已经跟着没了。不收拾的话它们永远
     # 「训练中」，网页上删不掉也停不了
