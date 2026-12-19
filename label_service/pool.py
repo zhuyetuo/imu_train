@@ -425,7 +425,7 @@ def create_pool(model_path: str):
     is_dl = str(model_path).lower().endswith(".pt")
     if is_dl:
         import multiprocessing
-        workers = min(max(4, int(config.INFER_WORKERS)), int(os.environ.get("INFER_GPU_WORKERS", "4")))
+        workers = min(max(4, int(config.INFER_WORKERS)), int(os.environ.get("INFER_GPU_WORKERS", "12")))
         log.info("create_pool: DL 模型走 RTX GPU forkserver 多进程池 (workers=%d): %s", workers, model_path)
         return ProcessPoolExecutor(
             max_workers=workers,
