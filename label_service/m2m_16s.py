@@ -1,10 +1,9 @@
 """
 16s 50Hz Many-to-Many (M2M) 原生流式/重叠相加推理器（供 label_service & App 数据交付使用）：
-- 支持端侧纯 3 轴 16s 因果流式模型（EdgeCausalMSTCNM2M, 7ch inv_pose, 0 陀螺仪）
-- 支持服务端 6 轴 16s M2M 单模或融合集成（MSTCNppM2M / ActionFormerBdyM2M / ASFormerM2M / FixedConformerM2M）
-- 保持与零泄漏 4 盲测集评测 100% 一致的预处理、Hanning 重叠相加（WIN_IN=800, STEP_OUT=200, 0.08s/step）
-  以及滞回阈值解码（decode_probs_exact_ts），同时按 motion_gate 切分非抓挠时段的「未佩戴 / 静止/休息 / 活动」
-  4 类完整时间轴，直接兼容 App 数据交付双项圈合并与睡眠统计。
+- 支持新一代 6 分类 24h 全谱系 M2M（m2m_16s_6cls: 静止/未佩戴, 活动/走路, 舔/啃/蹭, 进食/饮水, 甩头/吠叫, 抓挠），
+  内置局部静置平直线能量门限 (loc_acc_std >= 0.022g) + 舔啃/进食竞争类别抑制 (p_抓挠 > max(p_舔啃, p_进食))
+  + 片段均值置信度过滤 (min_mean)，彻底根除未佩戴平直线/拿起瞬态及理毛误报；
+- 同时向后兼容第一代二分类 m2m_16s 权重。
 """
 
 import datetime as dt
@@ -51,6 +50,23 @@ class _DilResBlock(nn.Module):
         return x + h
 
 
+class _CausalDilBlock(nn.Module):
+    def __init__(self, d: int, dilation: int, dropout: float = 0.12):
+        super().__init__()
+        self.pad = 2 * dilation
+        self.dw = nn.Conv1d(d, d, 3, dilation=dilation, groups=d, bias=False)
+        self.pw = nn.Conv1d(d, d, 1, bias=True)
+        self.bn = nn.BatchNorm1d(d)
+        self.drop = nn.Dropout(dropout)
+
+    def forward(self, x):
+        h = F.pad(x, (self.pad, 0))
+        h = F.relu6(self.bn(self.dw(h)))
+        h = self.drop(self.pw(h))
+        return x + h
+
+
+# ── Legacy Binary 16s M2M Models ──
 class ASFormerM2M(nn.Module):
     def __init__(self, in_ch: int = 10, d: int = 96, n_heads: int = 4, dropout: float = 0.15):
         super().__init__()
@@ -115,9 +131,7 @@ class ActionFormerBdyM2M(nn.Module):
 
     def forward(self, x):
         h0 = self.stem(x)
-        h1 = self.b1(h0)
-        h2 = self.b2(h1)
-        h3 = self.b3(h2)
+        h1 = self.b1(h0); h2 = self.b2(h1); h3 = self.b3(h2)
         h = F.gelu(self.fuse(torch.cat([h1, h2, h3], dim=1)))
         h = self.tr(h.transpose(1, 2)).transpose(1, 2)
         o = self.cls_head(h).squeeze(1)
@@ -162,22 +176,6 @@ class FixedConformerM2M(nn.Module):
         return o, [o], None
 
 
-class _CausalDilBlock(nn.Module):
-    def __init__(self, d: int, dilation: int, dropout: float = 0.12):
-        super().__init__()
-        self.pad = 2 * dilation
-        self.dw = nn.Conv1d(d, d, 3, dilation=dilation, groups=d, bias=False)
-        self.pw = nn.Conv1d(d, d, 1, bias=True)
-        self.bn = nn.BatchNorm1d(d)
-        self.drop = nn.Dropout(dropout)
-
-    def forward(self, x):
-        h = F.pad(x, (self.pad, 0))
-        h = F.relu6(self.bn(self.dw(h)))
-        h = self.drop(self.pw(h))
-        return x + h
-
-
 class EdgeCausalMSTCNM2M(nn.Module):
     def __init__(self, in_ch: int = 7, d: int = 32, dropout: float = 0.12):
         super().__init__()
@@ -201,10 +199,113 @@ class EdgeCausalMSTCNM2M(nn.Module):
         return o2, [o1, o2], None
 
 
+# ── New 6-Class 24h-Complete 16s M2M Models (SSL-v4) ──
+class MSTCNpp6ClsM2M(nn.Module):
+    def __init__(self, in_ch: int = 10, d: int = 96, n_cls: int = 6, dropout: float = 0.15):
+        super().__init__()
+        self.stem = _Stem4(in_ch, d)
+        self.s1 = nn.Sequential(*[_DilResBlock(d, dl, dropout) for dl in (1, 2, 4, 8, 16, 32)])
+        self.h1 = nn.Conv1d(d, n_cls, 1)
+        self.s2_in = nn.Conv1d(d + n_cls, d, 1)
+        self.s2 = nn.Sequential(*[_DilResBlock(d, dl, dropout) for dl in (1, 2, 4, 8, 16)])
+        self.h2 = nn.Conv1d(d, n_cls, 1)
+        self.s3_in = nn.Conv1d(d + n_cls, d, 1)
+        self.s3 = nn.Sequential(*[_DilResBlock(d, dl, dropout) for dl in (1, 2, 4, 8)])
+        self.h3 = nn.Conv1d(d, n_cls, 1)
+
+    def forward(self, x):
+        h0 = self.stem(x)
+        h1 = self.s1(h0)
+        o1 = self.h1(h1)
+        h2 = self.s2(self.s2_in(torch.cat([h1, F.softmax(o1, dim=1)], dim=1)))
+        o2 = self.h2(h2)
+        h3 = self.s3(self.s3_in(torch.cat([h2, F.softmax(o2, dim=1)], dim=1)))
+        o3 = self.h3(h3)
+        return o3, [o1, o2, o3]
+
+
+class ASFormer6ClsM2M(nn.Module):
+    def __init__(self, in_ch: int = 10, d: int = 96, n_cls: int = 6, n_heads: int = 4, dropout: float = 0.15):
+        super().__init__()
+        self.stem = _Stem4(in_ch, d)
+        self.enc_tcn = nn.Sequential(*[_DilResBlock(d, dl, dropout) for dl in (1, 2, 4, 8, 16)])
+        enc_layer = nn.TransformerEncoderLayer(d_model=d, nhead=n_heads, dim_feedforward=d * 2, dropout=dropout, activation="gelu", batch_first=True)
+        self.enc_tr = nn.TransformerEncoder(enc_layer, num_layers=2)
+        self.h1 = nn.Conv1d(d, n_cls, 1)
+        self.dec_in = nn.Conv1d(d + n_cls, d, 1)
+        self.dec_tcn = nn.Sequential(*[_DilResBlock(d, dl, dropout) for dl in (1, 2, 4, 8)])
+        self.h2 = nn.Conv1d(d, n_cls, 1)
+
+    def forward(self, x):
+        h = self.enc_tcn(self.stem(x))
+        h = self.enc_tr(h.transpose(1, 2)).transpose(1, 2)
+        o1 = self.h1(h)
+        h2 = self.dec_tcn(self.dec_in(torch.cat([h, F.softmax(o1, dim=1)], dim=1)))
+        o2 = self.h2(h2)
+        return o2, [o1, o2]
+
+
+class ActionFormer6ClsM2M(nn.Module):
+    def __init__(self, in_ch: int = 10, d: int = 96, n_cls: int = 6, n_heads: int = 4, dropout: float = 0.15):
+        super().__init__()
+        self.stem = _Stem4(in_ch, d)
+        self.b1 = nn.Sequential(_DilResBlock(d, 1, dropout), _DilResBlock(d, 2, dropout))
+        self.b2 = nn.Sequential(_DilResBlock(d, 4, dropout), _DilResBlock(d, 8, dropout))
+        self.b3 = nn.Sequential(_DilResBlock(d, 16, dropout))
+        self.fuse = nn.Conv1d(d * 3, d, 1)
+        enc_layer = nn.TransformerEncoderLayer(d_model=d, nhead=n_heads, dim_feedforward=d * 2, dropout=dropout, activation="gelu", batch_first=True)
+        self.tr = nn.TransformerEncoder(enc_layer, num_layers=2)
+        self.h1 = nn.Conv1d(d, n_cls, 1)
+        self.s2_in = nn.Conv1d(d + n_cls, d, 1)
+        self.s2 = nn.Sequential(*[_DilResBlock(d, dl, dropout) for dl in (1, 2, 4, 8)])
+        self.h2 = nn.Conv1d(d, n_cls, 1)
+
+    def forward(self, x):
+        h0 = self.stem(x)
+        h1 = self.b1(h0); h2 = self.b2(h1); h3 = self.b3(h2)
+        h = F.gelu(self.fuse(torch.cat([h1, h2, h3], dim=1)))
+        h = self.tr(h.transpose(1, 2)).transpose(1, 2)
+        o1 = self.h1(h)
+        o2 = self.h2(self.s2(self.s2_in(torch.cat([h, F.softmax(o1, dim=1)], dim=1))))
+        return o2, [o1, o2]
+
+
+class EdgeCausalMSTCN6ClsM2M(nn.Module):
+    def __init__(self, in_ch: int = 7, d: int = 48, n_cls: int = 6, dropout: float = 0.10):
+        super().__init__()
+        self.s_c1 = nn.Conv1d(in_ch, d // 2, 4, stride=2, bias=False)
+        self.s_b1 = nn.BatchNorm1d(d // 2)
+        self.s_c2 = nn.Conv1d(d // 2, d, 4, stride=2, bias=False)
+        self.s_b2 = nn.BatchNorm1d(d)
+        self.s1 = nn.Sequential(*[_CausalDilBlock(d, dl, dropout) for dl in (1, 2, 4, 8, 16, 32)])
+        self.h1 = nn.Conv1d(d, n_cls, 1)
+        self.s2_in = nn.Conv1d(d + n_cls, d, 1)
+        self.s2 = nn.Sequential(*[_CausalDilBlock(d, dl, dropout) for dl in (1, 2, 4, 8, 16)])
+        self.h2 = nn.Conv1d(d, n_cls, 1)
+
+    def forward(self, x):
+        h = F.relu6(self.s_b1(self.s_c1(F.pad(x, (2, 0)))))
+        h = F.relu6(self.s_b2(self.s_c2(F.pad(h, (2, 0)))))
+        h = self.s1(h)
+        o1 = self.h1(h)
+        h2 = self.s2(self.s2_in(torch.cat([h, F.softmax(o1, dim=1)], dim=1)))
+        o2 = self.h2(h2)
+        return o2, [o1, o2]
+
+
 def _build_arch(arch: str, in_ch: int, cfg: dict) -> nn.Module:
     d = int(cfg.get("d", 32 if "edge" in arch else 96))
-    dropout = float(cfg.get("dropout", 0.12 if "edge" in arch else 0.15))
+    dropout = float(cfg.get("dropout", 0.10 if "6cls" in arch and "edge" in arch else (0.12 if "edge" in arch else 0.15)))
     n_heads = int(cfg.get("n_heads", 4))
+    n_cls = int(cfg.get("n_cls", 6))
+    if arch == "edge_causal_mstcn_6cls_m2m":
+        return EdgeCausalMSTCN6ClsM2M(in_ch=in_ch, d=d, n_cls=n_cls, dropout=dropout)
+    if arch == "ms_tcnpp_6cls_m2m":
+        return MSTCNpp6ClsM2M(in_ch=in_ch, d=d, n_cls=n_cls, dropout=dropout)
+    if arch == "asformer_6cls_m2m":
+        return ASFormer6ClsM2M(in_ch=in_ch, d=d, n_cls=n_cls, n_heads=n_heads, dropout=dropout)
+    if arch == "actionformer_6cls_m2m":
+        return ActionFormer6ClsM2M(in_ch=in_ch, d=d, n_cls=n_cls, n_heads=n_heads, dropout=dropout)
     if arch == "edge_causal_mstcn_m2m":
         return EdgeCausalMSTCNM2M(in_ch=in_ch, d=d, dropout=dropout)
     if arch == "ms_tcnpp_m2m":
@@ -218,20 +319,75 @@ def _build_arch(arch: str, in_ch: int, cfg: dict) -> nn.Module:
     raise ValueError(f"Unknown m2m_16s arch: {arch}")
 
 
+def _local_acc_std_1d(X_raw10: np.ndarray, n_out: int) -> np.ndarray:
+    if len(X_raw10) == 0 or n_out <= 0:
+        return np.zeros(max(0, n_out), dtype=np.float32)
+    acc_m = np.linalg.norm(X_raw10[:, :3], axis=1)
+    ap = np.pad(acc_m, (18, 22), mode="edge")
+    idx = np.arange(0, n_out * 4, 4)[:, None] + np.arange(40)[None, :]
+    idx = np.minimum(idx, len(ap) - 1)
+    return ap[idx].std(axis=1).astype(np.float32)
+
+
 class M2M16sRunner:
     def __init__(self, models_with_weights: list[tuple[nn.Module, float]], device: torch.device, meta: dict):
         self.models = models_with_weights
         self.device = device
         self.meta = meta
+        self.is_6cls = (meta.get("pipeline") == "m2m_16s_6cls") or ("6cls" in str(meta.get("arch", "")))
         self.ch_mean = np.asarray(meta["ch_mean"], dtype=np.float32)
         self.ch_std = np.maximum(np.asarray(meta["ch_std"], dtype=np.float32), 1e-6)
         self.n_channels = int(meta["n_channels"])
-        self.thr = float(meta.get("thr", 0.65))
+        self.thr = float(meta.get("thr", 0.62))
+        self.min_mean = float(meta.get("min_mean", self.thr + 0.05 if self.is_6cls else 0.0))
         self.min_dur = float(meta.get("min_dur", 2.0))
         self.merge_gap = float(meta.get("merge_gap", 1.5))
+        self.static_std_min = float(meta.get("static_std_min", 0.022))
         self.lock = threading.Lock()
 
+    def predict_probs_6cls(self, X_raw_ch: np.ndarray, good: np.ndarray, n_out: int) -> np.ndarray:
+        T = len(X_raw_ch)
+        if T < WIN_IN or n_out <= 0:
+            out = np.zeros((max(0, n_out), 6), dtype=np.float32)
+            out[:, 0] = 1.0
+            return out
+        X_norm = (X_raw_ch.astype(np.float32) - self.ch_mean) / self.ch_std
+        p_sum = np.zeros((n_out, 6), dtype=np.float32)
+        w_sum = np.zeros((n_out, 1), dtype=np.float32)
+        win_w = (np.hanning(STEP_OUT).astype(np.float32) + 0.05)[:, None]
+        starts = list(range(0, T - WIN_IN + 1, 400))
+        if not starts or starts[-1] < T - WIN_IN:
+            starts.append(max(0, T - WIN_IN))
+        vs = [s for s in starts if good[s:s + WIN_IN].mean() > 0.2]
+        if not vs:
+            p_sum[:, 0] = 1.0
+            return p_sum
+        tot_w = sum(w for _, w in self.models)
+        with self.lock, torch.no_grad():
+            for i in range(0, len(vs), 64):
+                sb = vs[i:i + 64]
+                xb = np.stack([X_norm[s:s + WIN_IN] for s in sb]).transpose(0, 2, 1)
+                xt = torch.from_numpy(xb).to(self.device)
+                acc_p = 0.0
+                for mdl, mw in self.models:
+                    out_m = mdl(xt)
+                    o = out_m[0]
+                    acc_p = acc_p + float(mw) * F.softmax(o, dim=1)
+                pr = (acc_p / tot_w).transpose(1, 2).cpu().numpy()
+                for s, prow in zip(sb, pr):
+                    o0 = s // 4
+                    o1 = min(n_out, o0 + STEP_OUT)
+                    ln = o1 - o0
+                    if ln > 0:
+                        p_sum[o0:o1] += prow[:ln] * win_w[:ln]
+                        w_sum[o0:o1] += win_w[:ln]
+        return np.where(w_sum > 0, p_sum / np.maximum(w_sum, 1e-6), np.array([1, 0, 0, 0, 0, 0], dtype=np.float32))
+
     def predict_probs_1d(self, X_raw_ch: np.ndarray, good: np.ndarray, n_out: int) -> np.ndarray:
+        if self.is_6cls:
+            p6 = self.predict_probs_6cls(X_raw_ch, good, n_out)
+            p_rival = p6[:, :5].max(axis=1)
+            return np.where(p6[:, 5] > p_rival, p6[:, 5], 0.0)
         T = len(X_raw_ch)
         if T < WIN_IN or n_out <= 0:
             return np.zeros(max(0, n_out), dtype=np.float32)
@@ -253,7 +409,7 @@ class M2M16sRunner:
                 xt = torch.from_numpy(xb).to(self.device)
                 acc_p = 0.0
                 for mdl, mw in self.models:
-                    o, _, _ = mdl(xt)
+                    o = mdl(xt)[0]
                     acc_p = acc_p + float(mw) * torch.sigmoid(o)
                 pr = (acc_p / tot_w).cpu().numpy()
                 for s, prow in zip(sb, pr):
@@ -275,7 +431,7 @@ def is_m2m_16s_meta(model_path: str) -> bool:
     try:
         with open(meta_path, encoding="utf-8") as f:
             meta = json.load(f)
-        return meta.get("pipeline") == "m2m_16s"
+        return meta.get("pipeline") in ("m2m_16s", "m2m_16s_6cls")
     except Exception:
         return False
 
@@ -304,8 +460,8 @@ def load_m2m_16s_bundle(model_path: str) -> dict[str, Any]:
     runner = M2M16sRunner(loaded, device, meta)
     classes = meta.get("classes") or ["未佩戴", "静止/休息", "活动", "抓挠"]
     axes = int(meta.get("axes", 3 if in_ch < 8 else 6))
-    print(f"[模型 M2M-16s] arch={meta.get('arch')} members={len(loaded)} device={device} "
-          f"hz=50Hz axes={axes} n_channels={in_ch} thr={runner.thr} min_dur={runner.min_dur}s")
+    print(f"[模型 M2M-16s] pipeline={meta.get('pipeline')} arch={meta.get('arch')} members={len(loaded)} "
+          f"device={device} axes={axes} thr={runner.thr} min_mean={runner.min_mean} min_dur={runner.min_dur}s")
     return {
         "model": runner,
         "m2m_16s": True,
@@ -327,18 +483,28 @@ def _fmt_dt(base_dt: dt.datetime, offset_s: float) -> str:
     return t.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
 
 
-def _decode_scratch_segments(probs_1d: np.ndarray, t_out: np.ndarray, thr: float, min_dur: float, merge_gap: float):
-    stay = max(0.20, thr - 0.15)
+def _decode_scratch_segments(
+    probs_1d: np.ndarray,
+    t_out: np.ndarray,
+    thr: float,
+    min_dur: float,
+    merge_gap: float,
+    loc_astd_1d: np.ndarray | None = None,
+    static_std_min: float = 0.022,
+    min_mean: float = 0.0,
+):
+    p = np.where(loc_astd_1d >= static_std_min, probs_1d, 0.0) if loc_astd_1d is not None else probs_1d
+    stay = max(0.25, thr - 0.15)
     raw_segs = []
     in_s = False
     st = 0
-    for i, p in enumerate(probs_1d):
+    for i, val in enumerate(p):
         if not in_s:
-            if p >= thr:
+            if val >= thr:
                 in_s = True
                 st = i
         else:
-            if p < stay:
+            if val < stay:
                 raw_segs.append([st, min(len(t_out) - 1, i)])
                 in_s = False
     if in_s:
@@ -356,8 +522,10 @@ def _decode_scratch_segments(probs_1d: np.ndarray, t_out: np.ndarray, thr: float
     out = []
     for s, e, i0, i1 in merged:
         if (e - s) >= min_dur:
-            sl = probs_1d[i0:max(i0 + 1, i1 + 1)]
-            out.append((s, e, float(sl.max()), float(sl.mean()), int(len(sl))))
+            sl = p[i0:max(i0 + 1, i1 + 1)]
+            cmean = float(sl.mean())
+            if cmean >= min_mean:
+                out.append((s, e, float(sl.max()), cmean, int(len(sl))))
     return out
 
 
@@ -390,11 +558,10 @@ def infer_one_m2m_16s(bundle: dict[str, Any], full_path: str, missing_holes_fn) 
     dt_tot = float(t_s[-1] - t_s[0]) if len(t_s) > 1 else 0.0
     eff_hz = len(acc) / dt_tot if dt_tot > 0 else 50.0
 
-    # 兼容早期低采样率 CSV；正常 42~65Hz 原生 50Hz 流直接走精确时间戳（与盲测评测 100% 一致）
     if eff_hz < 38.0 and dt_tot > 1.0:
         acc_50 = downsample(acc, eff_hz, 50.0, method="poly")
         gyro_50 = downsample(gyro, eff_hz, 50.0, method="poly")
-        vm_f = downsample( (~bad_mask).astype(np.float32)[:, None], eff_hz, 50.0, method="linear")[:, 0] > 0.5
+        vm_f = downsample((~bad_mask).astype(np.float32)[:, None], eff_hz, 50.0, method="linear")[:, 0] > 0.5
         t_s50 = np.arange(len(acc_50), dtype=np.float64) / 50.0
     else:
         acc_50 = acc.astype(np.float32)
@@ -419,9 +586,18 @@ def infer_one_m2m_16s(bundle: dict[str, Any], full_path: str, missing_holes_fn) 
     X_in = X_raw10[:, COLS_3AX] if runner.n_channels == 7 else X_raw10
     n_out = len(X_raw10) // 4
     t_out = t_s50[::4][:n_out]
+    loc_astd = _local_acc_std_1d(X_raw10, n_out)
 
     pr = runner.predict_probs_1d(X_in, vm_f, n_out)
-    sc_segs = _decode_scratch_segments(pr, t_out, thr=runner.thr, min_dur=runner.min_dur, merge_gap=runner.merge_gap)
+    sc_segs = _decode_scratch_segments(
+        pr, t_out,
+        thr=runner.thr,
+        min_dur=runner.min_dur,
+        merge_gap=runner.merge_gap,
+        loc_astd_1d=loc_astd,
+        static_std_min=runner.static_std_min,
+        min_mean=runner.min_mean,
+    )
 
     for s0, e0, cmax, cmean, nw in sc_segs:
         if e0 > s0:
@@ -433,7 +609,6 @@ def infer_one_m2m_16s(bundle: dict[str, Any], full_path: str, missing_holes_fn) 
                 "n_windows": nw,
             })
 
-    # 以 0.40s（5 个 M2M 步 = 20 帧）为单位构建 4 类连续窗口 & 背景状态（未佩戴 / 静止/休息 / 活动）
     gate = runner.meta.get("motion_gate") or {"channel": 2, "notworn_g": 0.000684, "still_g": 0.005}
     g_ch = int(gate.get("channel", 2))
     nw_g = float(gate.get("notworn_g", 0.000684))
@@ -442,7 +617,7 @@ def infer_one_m2m_16s(bundle: dict[str, Any], full_path: str, missing_holes_fn) 
     step_frames = 20  # 0.40s @ 50Hz
     n_blk = len(X_raw10) // step_frames
     windows_out = []
-    bg_blocks = []  # (t0, t1, bg_cls, conf)
+    bg_blocks = []
 
     for b_i in range(n_blk):
         f0 = b_i * step_frames
@@ -456,9 +631,10 @@ def infer_one_m2m_16s(bundle: dict[str, Any], full_path: str, missing_holes_fn) 
         p_sc = float(pr[o0:o1].mean()) if o1 > o0 else 0.0
         ch_std_val = float(X_raw10[f0:f1, g_ch].astype(np.float64).std())
 
-        # 判断这一小块是否落在已解码的抓挠段内
         mid_t = 0.5 * (t0_b + t1_b)
         in_sc = any(s0 <= mid_t <= e0 for s0, e0, _, _, _ in sc_segs)
+        if not in_sc:
+            p_sc = min(p_sc, 0.35)
 
         if ch_std_val < nw_g:
             bg_label = "未佩戴"
@@ -484,7 +660,6 @@ def infer_one_m2m_16s(bundle: dict[str, Any], full_path: str, missing_holes_fn) 
         if not in_sc:
             bg_blocks.append([t0_b, t1_b, bg_label, float(p_map[bg_label])])
 
-    # 合并相邻同类的背景块，并吸收 < 2.0s 的零碎背景毛刺（不触碰抓挠边界！）
     merged_bg = []
     for t0_b, t1_b, lbl, cf in bg_blocks:
         if merged_bg and merged_bg[-1][2] == lbl and (t0_b - merged_bg[-1][1]) <= 0.15:
@@ -493,7 +668,6 @@ def infer_one_m2m_16s(bundle: dict[str, Any], full_path: str, missing_holes_fn) 
         else:
             merged_bg.append([t0_b, t1_b, lbl, [cf]])
 
-    # 吸收夹在连续背景里的极短 (<1.6s) 非抓挠抖动
     smoothed_bg = []
     for seg in merged_bg:
         if smoothed_bg and (seg[1] - seg[0]) < 1.6 and (seg[0] - smoothed_bg[-1][1]) <= 0.15:
