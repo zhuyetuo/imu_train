@@ -83,6 +83,10 @@ async def lifespan(app: FastAPI):
     registry.set_default(model_path, _bundle, _pool)
     registry.load_extra(config.EXTRA_MODELS)
     for _etag, _epath in [
+        ("edge_m2m_16s_3ax_ssl_best", "/app/results/m2m_16s_bundles/edge_m2m_16s_3ax_ssl_best.pt"),
+        ("edge_m2m_16s_3ax_ssl_d32", "/app/results/m2m_16s_bundles/edge_m2m_16s_3ax_ssl_d32.pt"),
+        ("srv_m2m_16s_6ax_ens", "/app/results/m2m_16s_bundles/srv_m2m_16s_6ax_ens.pt"),
+        ("srv_m2m_16s_6ax_mstcnpp", "/app/results/m2m_16s_bundles/srv_m2m_16s_6ax_mstcnpp.pt"),
         ("edge_tiny_mstcn_s_50hz_3ax_kd103", "/app/results/edge_kd_50hz_3ax_tiny_mstcn_s_2cls_kd103_clean/dl_cnn_best.pt"),
         ("edge_tiny_mstcn_s_6ax_kd103", "/app/results/edge_kd_25hz_6ax_tiny_mstcn_s_2cls_kd103_clean/dl_cnn_best.pt"),
         ("edge_tiny_mstcn_s_2cls_kd103", "/app/results/edge_kd_25hz_3ax_tiny_mstcn_s_2cls_kd103_clean/dl_cnn_best.pt"),
@@ -277,7 +281,7 @@ async def _infer_in_pool(full_path: str, mode: str = "raw", priority: str = infe
     result["missing_seconds"] = round(sum(m["seconds"] for m in result["missing"]), 1)
     # **别写死成 ("stable", "viterbi")**：加了 _noshake 之后漏在这里的话，
     # 那两个版本会静默退化成"调试版"——一堆碎片段，而错误看起来像模型变差了
-    if mode != "raw":  # noqa: SIM102 - 下面分支多，别合并
+    if mode != "raw" and not b.get("m2m_16s"):  # noqa: SIM102 - M2M-16s 已做原生滞回解码，不叠加2s/4s滑窗后处理
         # 同一次推理的逐窗口结果做后处理，模型不用再跑一遍
         params = _stable_params()
         geom = (b["window_s"], b["stride_s"], b["label_mode"])

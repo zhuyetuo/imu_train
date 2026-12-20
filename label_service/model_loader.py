@@ -21,6 +21,9 @@ def _hz(v):
 
 def load_model_bundle(model_path: str) -> dict:
     """返回 dict: model, classes, is_dl, gravity_aligned, hz, window_s, stride_s, label_mode, n_channels"""
+    from label_service.m2m_16s import is_m2m_16s_meta, load_m2m_16s_bundle
+    if is_m2m_16s_meta(model_path):
+        return load_m2m_16s_bundle(model_path)
     is_dl = model_path.endswith(".pt")
     classes, gravity_aligned, t_hz, t_window_s, t_stride_s = [], True, 16, 2.0, 1.0
     label_mode = "majority"
@@ -62,5 +65,6 @@ def load_model_bundle(model_path: str) -> dict:
         "gravity_aligned": gravity_aligned, "hz": t_hz,
         "window_s": t_window_s, "stride_s": t_stride_s, "label_mode": label_mode,
         "n_channels": n_channels,
+        "axes": 3 if n_channels < 8 else 6,
         "channel_mode": channel_mode,
     }

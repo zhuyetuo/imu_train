@@ -310,6 +310,9 @@ def _sanitize_device_hz(raw_hz: float | None) -> float:
 def _infer_one(full_path: str, device_hz: float | None = None) -> dict:
     from infer_csv_scratch import infer_file  # worker 进程里 src/ 已在 sys.path
     b = getattr(_tls, "bundle", None) or _bundle
+    if b.get("m2m_16s"):
+        from label_service.m2m_16s import infer_one_m2m_16s
+        return infer_one_m2m_16s(b, full_path, _missing_holes)
     # 要输出哪些类别的片段。**默认跟着模型自己的类别走**——配置里写死一串的话，
     # 模型输出「抓挠-头颈耳」这种拆了二级的新类别时一个片段都不会出来，
     # 而平台那边看到的就是"模型什么都没检出"，完全看不出是配置挡的
