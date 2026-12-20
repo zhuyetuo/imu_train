@@ -44,6 +44,11 @@
     </tr>
   </thead>
   <tbody>
+    <tr><td><b>服务端 4模型 M2M 融合新教师 👑</b><br><span class="muted">MS+AF+AS+Conf（零泄漏 0/313）</span></td><td>6 轴 50Hz · 16s · <b>M2M 逐帧</b></td><td>GPU 4模融合</td><td><b>83.8%</b></td><td><b>78.0%</b><br><span class="muted">(#32=91.5% #23=88.3%)</span></td><td>0.37s·0.43s</td><td><span class="state ok">👑 零泄漏历史最高 & 新主力教师</span></td></tr>
+    <tr><td><b>服务端 MS-TCN++ M2M 🥇</b><br><span class="muted">585K（零泄漏 0/313）</span></td><td>6 轴 50Hz · 16s · <b>M2M 逐帧</b></td><td>~2.3 MB / GPU</td><td><b>82.4%</b></td><td><b>78.0%</b><br><span class="muted">(FP=44最少 · 拦8/8)</span></td><td>0.31s·0.36s</td><td><span class="state ok">M2M 单模冠军</span></td></tr>
+    <tr><td><b>服务端 ActionFormer-Bdy 🥈</b><br><span class="muted">389K + 边界头（零泄漏 0/313）</span></td><td>6 轴 50Hz · 16s · <b>M2M+Bdy</b></td><td>~1.5 MB / GPU</td><td><b>81.8%</b></td><td><b>77.5%</b><br><span class="muted">(#23小狗=88.9%)</span></td><td><b>0.25s·0.30s</b></td><td><span class="state ok">起止边界全场最准</span></td></tr>
+    <tr><td><b>端侧 50Hz 纯3轴 16s 因果 M2M 🚀</b><br><span class="muted">17.1K · 4教师蒸馏（零泄漏）</span></td><td>3 轴 50Hz · 16s · <b>M2M 流式</b></td><td><b>~20.6 KB / ~9 KB / ~8ms</b></td><td><b>74.2%</b></td><td><b>66.8%</b><br><span class="muted">(TP=239 +40 · 拦8/8)</span></td><td>0.46s·0.39s</td><td><span class="state ok">0 陀螺仪 · 12-19 全拦</span></td></tr>
+    <tr><td><b>端侧 Tiny-MSTCN-s-50Hz ⭐</b><br><span class="muted">11.4K · 0 陀螺仪（零泄漏）</span></td><td>3 轴 50Hz · 2s · <b>M2O 整窗</b></td><td><b>~18 KB / ~9 KB / ~28ms</b></td><td><b>74.3%</b></td><td><b>63.1%</b><br><span class="muted">(FP=34 · #32=89.7%)</span></td><td>~0.35s</td><td><span class="state ok">端侧 M2O 最优</span></td></tr>
     <tr>
       <td><b>服务端 #110 ASFormer ⭐</b><br><span class="muted">9 类（含吃喝舔啃甩头）</span></td>
       <td>6 轴 50Hz · 4s · <b>M2O 整窗</b></td>
