@@ -1313,14 +1313,15 @@ class VideoEnhanceIn(BaseModel):
     ss: float
     length: float
     mode: str = Field(..., pattern="^(phys|sr)$")
+    roi: dict | None = None
 
 
 @app.post("/api/v1/video/enhance")
 async def video_enhance_endpoint(body: VideoEnhanceIn):
-    """按需低光物理增强（零脑补）或 GPU AI 超分（Real-ESRGAN）。"""
+    """按需低光物理增强（零脑补）或 GPU AI 超分（Real-ESRGAN），支持局部放大 ROI。"""
     from label_service.video_enhance import enhance_clip
     try:
-        return await asyncio.to_thread(enhance_clip, body.src_rel, body.ss, body.length, body.mode)
+        return await asyncio.to_thread(enhance_clip, body.src_rel, body.ss, body.length, body.mode, body.roi)
     except FileNotFoundError as e:
         raise HTTPException(404, str(e))
     except ValueError as e:

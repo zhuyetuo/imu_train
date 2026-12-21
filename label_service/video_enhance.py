@@ -234,7 +234,7 @@ def _get_sr_model():
         return _sr_model, _sr_device
 
 
-def enhance_clip(src_rel: str, ss: float, length: float, mode: str) -> dict:
+def enhance_clip(src_rel: str, ss: float, length: float, mode: str, roi: dict | None = None) -> dict:
     """生成或命中缓存的增强片段 MP4，返回文件名和统计信息。"""
     if mode not in ("phys", "sr"):
         raise ValueError("mode 必须为 phys 或 sr")
@@ -243,9 +243,22 @@ def enhance_clip(src_rel: str, ss: float, length: float, mode: str) -> dict:
     src = _resolve_src(src_rel)
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    # 规范化局部放大 ROI（x, y, w, h 均为 0~1 比例）
+    roi_norm = None
+    if isinstance(roi, dict):
+        try:
+            rx = max(0.0, min(0.95, float(roi.get("x", 0.0))))
+            ry = max(0.0, min(0.95, float(roi.get("y", 0.0))))
+            rw = max(0.05, min(1.0 - rx, float(roi.get("w", 1.0))))
+            rh = max(0.05, min(1.0 - ry, float(roi.get("h", 1.0))))
+            if rw < 0.96 or rh < 0.96:
+                roi_norm = (round(rx, 3), round(ry, 3), round(rw, 3), round(rh, 3))
+        except Exception:
+            roi_norm = None
+    roi_tag = f"{roi_norm[0]},{roi_norm[1]},{roi_norm[2]},{roi_norm[3]}" if roi_norm else "full"
     # 带版本标识，便于后续调整算法参数自动刷新缓存
-    ver = "v2"
-    key = hashlib.sha1(f"{ver}|{mode}|{src_rel}|{ss:.2f}|{length:.2f}".encode()).hexdigest()[:20]
+    ver = "v3"
+    key = hashlib.sha1(f"{ver}|{mode}|{roi_tag}|{src_rel}|{ss:.2f}|{length:.2f}".encode()).hexdigest()[:20]
     out_name = f"{mode}_{key}.mp4"
     out_path = CACHE_DIR / out_name
 
@@ -253,6 +266,7 @@ def enhance_clip(src_rel: str, ss: float, length: float, mode: str) -> dict:
         return {
             "filename": out_name,
             "mode": mode,
+            "roi": bool(roi_norm),
             "cached": True,
             "elapsed_s": 0.0,
             "size_kb": round(out_path.stat().st_size / 1024, 1),
@@ -279,9 +293,28 @@ def enhance_clip(src_rel: str, ss: float, length: float, mode: str) -> dict:
             cap = cv2.VideoCapture(str(tmp_in))
             if not cap.isOpened():
                 raise RuntimeError("无法打开截取后的临时视频")
-            in_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-            in_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+            raw_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+            raw_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
             total_f = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
+
+            # 若用户已局部放大，只裁剪当前视野 ROI（曝光统计与增强都聚焦在狗身上，速度更快、暗角提亮更准）
+            crop_box = None
+            if roi_norm is not None:
+                rx, ry, rw, rh = roi_norm
+                cx0 = max(0, min(raw_w - 64, int(round(rx * raw_w / 2) * 2)))
+                cy0 = max(0, min(raw_h - 64, int(round(ry * raw_h / 2) * 2)))
+                cw = max(64, min(raw_w - cx0, int(round(rw * raw_w / 2) * 2)))
+                ch = max(64, min(raw_h - cy0, int(round(rh * raw_h / 2) * 2)))
+                crop_box = (cx0, cy0, cw, ch)
+                in_w, in_h = cw, ch
+            else:
+                in_w, in_h = raw_w, raw_h
+
+            def _crop(f: np.ndarray) -> np.ndarray:
+                if crop_box is None:
+                    return f
+                x0, y0, w0, h0 = crop_box
+                return f[y0:y0 + h0, x0:x0 + w0]
 
             # 采样 6 帧估计全段稳定的曝光曲线（不闪烁）
             sample_idxs = sorted({int(total_f * r) for r in (0.05, 0.2, 0.4, 0.6, 0.8, 0.92)})
@@ -290,7 +323,7 @@ def enhance_clip(src_rel: str, ss: float, length: float, mode: str) -> dict:
                 cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, min(total_f - 1, idx)))
                 ok, fr = cap.read()
                 if ok and fr is not None:
-                    samples.append(fr)
+                    samples.append(_crop(fr))
             cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
             if not samples:
                 raise RuntimeError("视频片段无有效帧")
@@ -308,7 +341,7 @@ def enhance_clip(src_rel: str, ss: float, length: float, mode: str) -> dict:
                         ok, fr = cap.read()
                         if not ok or fr is None:
                             break
-                        enh = _apply_phys_frame(fr, lut, clahe, exp_stat["chroma_blur"], sharpen_amt=0.45)
+                        enh = _apply_phys_frame(_crop(fr), lut, clahe, exp_stat["chroma_blur"], sharpen_amt=0.45)
                         assert writer.stdin is not None
                         writer.stdin.write(enh.tobytes())
                         n_frames += 1
@@ -324,13 +357,17 @@ def enhance_clip(src_rel: str, ss: float, length: float, mode: str) -> dict:
                 # AI 超分：轻度低光提亮 + SRVGGNetCompact 4x on RTX 5090 fp16 -> 输出 ≤1920px 宽 H.264
                 import torch
                 model, device = _get_sr_model()
-                # 目标输出宽度封顶 1920（1280x720 -> 1920x1080，兼顾画质锐度和浏览速度）
-                out_w = min(1920, max(in_w, int(round(in_w * 1.5 / 2) * 2)))
-                out_h = int(round(in_h * (out_w / in_w) / 2) * 2)
-                # 若源图已经 >=1280px 宽，先把输入轻微缩放至 ~960px 宽跑 4x 超分再缩回 1920px 宽
-                # 既比原生 1280px 4x 快 1.8x、显存更低，又比 640px 保留更多细节
-                sr_in_w = in_w if in_w <= 640 else 640
-                sr_in_h = int(round(in_h * (sr_in_w / in_w) / 2) * 2)
+                # 局部放大时直接把原生裁剪像素 4x 超分（输出封顶 1280~1600px，速度极快且毛发更锐）
+                if crop_box is not None:
+                    sr_in_w = min(in_w, 640)
+                    sr_in_h = int(round(in_h * (sr_in_w / in_w) / 2) * 2)
+                    out_w = min(1600, max(in_w * 2, int(round(sr_in_w * 4 / 2) * 2)))
+                    out_h = int(round(in_h * (out_w / in_w) / 2) * 2)
+                else:
+                    out_w = min(1920, max(in_w, int(round(in_w * 1.5 / 2) * 2)))
+                    out_h = int(round(in_h * (out_w / in_w) / 2) * 2)
+                    sr_in_w = in_w if in_w <= 640 else 640
+                    sr_in_h = int(round(in_h * (sr_in_w / in_w) / 2) * 2)
 
                 writer = _open_ffmpeg_writer(tmp_out, out_w, out_h, fps)
                 n_frames = 0
@@ -362,7 +399,7 @@ def enhance_clip(src_rel: str, ss: float, length: float, mode: str) -> dict:
                         if not ok or fr is None:
                             break
                         # 超分前先做柔和低光提亮（不锐化，避免 SR 放大振铃伪影）
-                        pre = _apply_phys_frame(fr, lut, clahe, exp_stat["chroma_blur"], sharpen_amt=0.0)
+                        pre = _apply_phys_frame(_crop(fr), lut, clahe, exp_stat["chroma_blur"], sharpen_amt=0.0)
                         if pre.shape[1] != sr_in_w or pre.shape[0] != sr_in_h:
                             pre = cv2.resize(pre, (sr_in_w, sr_in_h), interpolation=cv2.INTER_AREA)
                         buf_frames.append(pre)
@@ -391,6 +428,7 @@ def enhance_clip(src_rel: str, ss: float, length: float, mode: str) -> dict:
             return {
                 "filename": out_name,
                 "mode": mode,
+                "roi": bool(roi_norm),
                 "cached": False,
                 "elapsed_s": elapsed,
                 "frames": n_frames,
