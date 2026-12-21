@@ -1307,3 +1307,23 @@ async def skin_weekly_defaults(body: WeeklyRowsIn):
         row = list(r) + [""] * (len(R.WEEKLY_REPORT_COLUMNS) - len(r))
         out.append(R._apply_weekly_defaults(row))
     return {"rows": out}
+
+class VideoEnhanceIn(BaseModel):
+    src_rel: str
+    ss: float
+    length: float
+    mode: str = Field(..., pattern="^(phys|sr)$")
+
+
+@app.post("/api/v1/video/enhance")
+async def video_enhance_endpoint(body: VideoEnhanceIn):
+    """按需低光物理增强（零脑补）或 GPU AI 超分（Real-ESRGAN）。"""
+    from label_service.video_enhance import enhance_clip
+    try:
+        return await asyncio.to_thread(enhance_clip, body.src_rel, body.ss, body.length, body.mode)
+    except FileNotFoundError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(500, f"视频增强失败：{e}")
