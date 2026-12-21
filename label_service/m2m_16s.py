@@ -329,6 +329,23 @@ def _local_acc_std_1d(X_raw10: np.ndarray, n_out: int) -> np.ndarray:
     return ap[idx].std(axis=1).astype(np.float32)
 
 
+def _step_trot_hi_shares_1d(X_raw10: np.ndarray, n_out: int) -> tuple[np.ndarray, np.ndarray]:
+    if len(X_raw10) == 0 or n_out <= 0:
+        z = np.zeros(max(0, n_out), dtype=np.float32)
+        return z, z
+    acc3 = X_raw10[:, :3].astype(np.float32)
+    ap = np.pad(acc3, ((62, 66), (0, 0)), mode="edge")
+    idx = np.arange(0, n_out * 4, 4)[:, None] + np.arange(128)[None, :]
+    idx = np.minimum(idx, len(ap) - 1)
+    w = ap[idx]
+    w = (w - w.mean(axis=1, keepdims=True)) * np.hanning(128).astype(np.float32)[None, :, None]
+    sp = (np.abs(np.fft.rfft(w, axis=1)) ** 2).sum(axis=2)
+    e_tot  = np.maximum(sp[:, 2:62].sum(axis=1), 1e-8)
+    e_trot = sp[:, 8:12].sum(axis=1)
+    e_hi   = sp[:, 24:62].sum(axis=1)
+    return (e_trot / e_tot).astype(np.float32), (e_hi / e_tot).astype(np.float32)
+
+
 class M2M16sRunner:
     def __init__(self, models_with_weights: list[tuple[nn.Module, float]], device: torch.device, meta: dict):
         self.models = models_with_weights
@@ -341,8 +358,10 @@ class M2M16sRunner:
         self.thr = float(meta.get("thr", 0.62))
         self.min_mean = float(meta.get("min_mean", self.thr + 0.05 if self.is_6cls else 0.0))
         self.min_dur = float(meta.get("min_dur", 2.0))
-        self.merge_gap = float(meta.get("merge_gap", 1.5))
+        self.merge_gap = float(meta.get("merge_gap", 0.80 if self.is_6cls else 1.5))
         self.static_std_min = float(meta.get("static_std_min", 0.022))
+        self.valley_split = bool(meta.get("valley_split", self.is_6cls))
+        self.use_trot_guard = bool(meta.get("use_trot_guard", False))
         self.lock = threading.Lock()
 
     def predict_probs_6cls(self, X_raw_ch: np.ndarray, good: np.ndarray, n_out: int) -> np.ndarray:
@@ -483,6 +502,56 @@ def _fmt_dt(base_dt: dt.datetime, offset_s: float) -> str:
     return t.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
 
 
+def _split_and_trim_seg(
+    i0: int,
+    i1: int,
+    p_sc: np.ndarray,
+    loc_astd: np.ndarray | None,
+    stay: float,
+    static_min: float = 0.022,
+    valley_split: bool = True,
+) -> list[tuple[int, int]]:
+    if i1 <= i0:
+        return []
+    if loc_astd is None or not valley_split:
+        return [(i0, i1)]
+
+    seg_a = loc_astd[i0:i1 + 1]
+    p85 = float(np.percentile(seg_a, 85)) if len(seg_a) else 0.0
+    valley_thr = max(0.035, 0.16 * p85)
+
+    sub_ranges: list[tuple[int, int]] = []
+    cur_s = i0
+    k = i0
+    while k <= i1:
+        if loc_astd[k] < valley_thr:
+            q0 = k
+            while k <= i1 and loc_astd[k] < valley_thr:
+                k += 1
+            q_len = k - q0
+            if q_len >= 7 and q0 > cur_s and k <= i1:
+                sub_ranges.append((cur_s, q0 - 1))
+                cur_s = k
+        else:
+            k += 1
+    if cur_s <= i1:
+        sub_ranges.append((cur_s, i1))
+
+    trimmed: list[tuple[int, int]] = []
+    for a0, a1 in sub_ranges:
+        if a1 <= a0:
+            continue
+        sub_p85 = float(np.percentile(loc_astd[a0:a1 + 1], 85))
+        edge_thr = max(static_min, 0.15 * sub_p85)
+        while a0 < a1 and (loc_astd[a0] < edge_thr or p_sc[a0] < stay):
+            a0 += 1
+        while a1 > a0 and (loc_astd[a1] < edge_thr or p_sc[a1] < stay):
+            a1 -= 1
+        if a1 > a0:
+            trimmed.append((a0, a1))
+    return trimmed
+
+
 def _decode_scratch_segments(
     probs_1d: np.ndarray,
     t_out: np.ndarray,
@@ -492,9 +561,13 @@ def _decode_scratch_segments(
     loc_astd_1d: np.ndarray | None = None,
     static_std_min: float = 0.022,
     min_mean: float = 0.0,
+    valley_split: bool = False,
+    trot_1d: np.ndarray | None = None,
+    hi_1d: np.ndarray | None = None,
+    use_trot_guard: bool = False,
 ):
     p = np.where(loc_astd_1d >= static_std_min, probs_1d, 0.0) if loc_astd_1d is not None else probs_1d
-    stay = max(0.25, thr - 0.15)
+    stay = max(0.24 if valley_split else 0.25, thr - (0.14 if valley_split else 0.15))
     raw_segs = []
     in_s = False
     st = 0
@@ -514,18 +587,61 @@ def _decode_scratch_segments(
     for i0, i1 in raw_segs:
         s, e = float(t_out[i0]), float(t_out[i1])
         if merged and (s - merged[-1][1]) <= merge_gap:
-            merged[-1][1] = e
-            merged[-1][3] = i1
+            if valley_split and loc_astd_1d is not None:
+                g0, g1 = merged[-1][3], i0
+                seg_ref = float(np.percentile(loc_astd_1d[merged[-1][2]:i1 + 1], 80))
+                gap_min = float(loc_astd_1d[g0:max(g0 + 1, g1)].mean()) if g1 > g0 else seg_ref
+                if (s - merged[-1][1]) <= 0.35 or gap_min >= max(0.035, 0.18 * seg_ref):
+                    merged[-1][1] = e
+                    merged[-1][3] = i1
+                else:
+                    merged.append([s, e, i0, i1])
+            else:
+                merged[-1][1] = e
+                merged[-1][3] = i1
         else:
             merged.append([s, e, i0, i1])
 
     out = []
-    for s, e, i0, i1 in merged:
-        if (e - s) >= min_dur:
-            sl = p[i0:max(i0 + 1, i1 + 1)]
+    n_tot = len(t_out)
+    for raw_s, raw_e, i0, i1 in merged:
+        raw_dur = raw_e - raw_s
+        if raw_dur < min_dur:
+            continue
+        if valley_split and loc_astd_1d is not None:
+            if raw_dur >= 5.5:
+                subs = _split_and_trim_seg(i0, i1, p, loc_astd_1d, stay, static_std_min, valley_split=True)
+                eff_min_dur = min_dur
+            else:
+                a0, a1 = i0, i1
+                sub_p85 = float(np.percentile(loc_astd_1d[a0:a1 + 1], 85))
+                edge_thr = max(static_std_min, 0.12 * sub_p85)
+                while a0 < a1 and (t_out[a1] - t_out[a0]) > 1.76 and loc_astd_1d[a0] < edge_thr:
+                    a0 += 1
+                while a1 > a0 and (t_out[a1] - t_out[a0]) > 1.76 and loc_astd_1d[a1] < edge_thr:
+                    a1 -= 1
+                subs = [(a0, a1)]
+                eff_min_dur = 1.65
+        else:
+            subs = [(i0, i1)]
+            eff_min_dur = min_dur
+
+        for a0, a1 in subs:
+            s, e = float(t_out[a0]), float(t_out[a1])
+            if (e - s) < eff_min_dur:
+                continue
+            sl = p[a0:max(a0 + 1, a1 + 1)]
             cmean = float(sl.mean())
-            if cmean >= min_mean:
-                out.append((s, e, float(sl.max()), cmean, int(len(sl))))
+            if cmean < min_mean:
+                continue
+            if use_trot_guard and trot_1d is not None and hi_1d is not None and loc_astd_1d is not None:
+                m_trot = float(trot_1d[a0:a1 + 1].mean())
+                m_hi   = float(hi_1d[a0:a1 + 1].mean())
+                ctx0 = max(0, a0 - 100); ctx1 = min(n_tot, a1 + 100)
+                roam_ctx = float((loc_astd_1d[ctx0:ctx1] >= 0.16).mean())
+                if m_trot >= 0.48 and m_hi <= 0.142 and roam_ctx >= 0.35 and cmean < 0.95:
+                    continue
+            out.append((s, e, float(sl.max()), cmean, int(len(sl))))
     return out
 
 
@@ -587,6 +703,7 @@ def infer_one_m2m_16s(bundle: dict[str, Any], full_path: str, missing_holes_fn) 
     n_out = len(X_raw10) // 4
     t_out = t_s50[::4][:n_out]
     loc_astd = _local_acc_std_1d(X_raw10, n_out)
+    trot_1d, hi_1d = _step_trot_hi_shares_1d(X_raw10, n_out) if runner.use_trot_guard else (None, None)
 
     pr = runner.predict_probs_1d(X_in, vm_f, n_out)
     sc_segs = _decode_scratch_segments(
@@ -597,6 +714,10 @@ def infer_one_m2m_16s(bundle: dict[str, Any], full_path: str, missing_holes_fn) 
         loc_astd_1d=loc_astd,
         static_std_min=runner.static_std_min,
         min_mean=runner.min_mean,
+        valley_split=runner.valley_split,
+        trot_1d=trot_1d,
+        hi_1d=hi_1d,
+        use_trot_guard=runner.use_trot_guard,
     )
 
     for s0, e0, cmax, cmean, nw in sc_segs:

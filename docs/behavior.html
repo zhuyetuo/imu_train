@@ -23,13 +23,13 @@
 <div class="wrap">
 
 <header>
-  <div class="eyebrow">第一步 · 行为识别 · 更新于 2026-12-18</div>
+  <div class="eyebrow">第一步 · 行为识别 · 更新于 2026-12-21</div>
   <h1>从项圈 IMU 里认出抓挠、舔、甩头、吃喝和休息</h1>
   <p class="lead">项圈里有一颗 6 轴 IMU（加速度 + 陀螺仪）。这一步的输出是一串<strong>行为事件</strong>（几点几分、抓了多久、多大把握），交给第二步皮肤评估去算“这只狗今天抓得正不正常”。核心是<strong>把抓挠找准，同时把误报压低</strong>：误报会直接把皮肤评分抬高。</p>
 </header>
 
-<h2 id="latest-202612">2026-12-18 最新模型横向对比（服务端 + 端侧全系列）</h2>
-<p>以下所有模型均在 <b>#23（影棚小犬）/ #24（影棚中大犬）/ #31（深圳小犬）/ #32（深圳中大犬）</b> 共 312 条盲测 CSV、<b>302 段真值</b>上<b>零门控</b>同台评测，统一采用 <code>inv_pose</code>（SO(3) 3D 旋转不变相对倾角通道）。</p>
+<h2 id="latest-202612">2026-12-21 最新模型横向对比（13套盲测零泄漏 · 服务端 + 端侧全系列）</h2>
+<p>以下最新 6 分类 16s M2M（SSL-v5）模型严格排除全部 <b>13 套盲测集（4 套主抓挠盲测 #23/#24/#31/#32 + 9 套防误报负例集 #25..#29,#33..#36，共 814 个 CSV）</b> 及 24h 视频验收日实现 100% 零泄漏评测，统一采用 <code>inv_pose</code>（SO(3) 3D 旋转不变相对倾角通道）。</p>
 
 <table>
   <thead>
@@ -39,11 +39,15 @@
       <th>Flash / RAM / 单次耗时</th>
       <th>IoU≥0.3 F1</th>
       <th>IoU≥0.5 F1</th>
-      <th>中位 IoU / 起止误差</th>
+      <th>防误报负例集 / 起止</th>
       <th>结论</th>
     </tr>
   </thead>
   <tbody>
+    <tr><td><b>服务端 6分类四模融合 SSL-v5 👑</b><br><span class="muted">#139（13套零泄漏 0/814）</span></td><td>6 轴 50Hz · 16s · <b>6类 M2M</b></td><td>GPU 4模融合</td><td><b>84.9%</b></td><td><b>81.1%</b><br><span class="muted">(#23=88.7% #31=83.1%)</span></td><td>9套仅 72/746<br><span class="muted">#33行走 1/100 · #36 0/71</span></td><td><span class="state ok">👑 IoU≥0.5 历史最高 & 总教师</span></td></tr>
+    <tr><td><b>服务端 6分类单模 MSTCN++ SSL-v5 🥇</b><br><span class="muted">#138（13套零泄漏 0/814）</span></td><td>6 轴 50Hz · 16s · <b>6类 M2M</b></td><td>~2.4 MB / GPU</td><td><b>85.2%</b></td><td><b>81.0%</b><br><span class="muted">(TP=244 FP=26 · #24=84.4%)</span></td><td>#33行走 1/100<br><span class="muted">#34/#35/#36 全 0 误报!</span></td><td><span class="state ok">🥇 服务端单模总冠军</span></td></tr>
+    <tr><td><b>端侧纯3轴 16s 六分类 SSL-v5-d48 👑</b><br><span class="muted">#137（0陀螺仪 · 13套零泄漏）</span></td><td>3 轴 50Hz · 16s · <b>6类流式 M2M</b></td><td><b>39.7 KB / ~12 KB / ~18ms</b></td><td><b>78.3%</b></td><td><b>73.7%</b><br><span class="muted">(#23小狗=86.3% #24=74.4%)</span></td><td><b>#33行走 0/100!</b><br><span class="muted">#35静止0/80 · 12-19拦14/15</span></td><td><span class="state ok">👑 端侧量产总冠军（行走0误报）</span></td></tr>
+    <tr><td><b>端侧纯3轴 16s 六分类 SSL-v5-d32 🚀</b><br><span class="muted">#136（20.6KB 极致轻量 · 0陀螺仪）</span></td><td>3 轴 50Hz · 16s · <b>6类流式 M2M</b></td><td><b>20.6 KB / ~9 KB / ~9ms</b></td><td><b>76.6%</b></td><td><b>72.3%</b><br><span class="muted">(#23=84.7% #32=81.8%)</span></td><td>9套仅 72/746<br><span class="muted">#33行走 0/100 · #36 1/71</span></td><td><span class="state ok">⭐ 20KB 极小量产档</span></td></tr>
     <tr><td><b>服务端 4模型 M2M 融合新教师 👑</b><br><span class="muted">MS+AF+AS+Conf（零泄漏 0/313）</span></td><td>6 轴 50Hz · 16s · <b>M2M 逐帧</b></td><td>GPU 4模融合</td><td><b>83.8%</b></td><td><b>78.0%</b><br><span class="muted">(#32=91.5% #23=88.3%)</span></td><td>0.37s·0.43s</td><td><span class="state ok">👑 零泄漏历史最高 & 新主力教师</span></td></tr>
     <tr><td><b>服务端 MS-TCN++ M2M 🥇</b><br><span class="muted">585K（零泄漏 0/313）</span></td><td>6 轴 50Hz · 16s · <b>M2M 逐帧</b></td><td>~2.3 MB / GPU</td><td><b>82.4%</b></td><td><b>78.0%</b><br><span class="muted">(FP=44最少 · 拦8/8)</span></td><td>0.31s·0.36s</td><td><span class="state ok">M2M 单模冠军</span></td></tr>
     <tr><td><b>服务端 ActionFormer-Bdy 🥈</b><br><span class="muted">389K + 边界头（零泄漏 0/313）</span></td><td>6 轴 50Hz · 16s · <b>M2M+Bdy</b></td><td>~1.5 MB / GPU</td><td><b>81.8%</b></td><td><b>77.5%</b><br><span class="muted">(#23小狗=88.9%)</span></td><td><b>0.25s·0.30s</b></td><td><span class="state ok">起止边界全场最准</span></td></tr>
