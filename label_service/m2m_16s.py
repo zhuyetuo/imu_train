@@ -346,6 +346,79 @@ def _step_trot_hi_shares_1d(X_raw10: np.ndarray, n_out: int) -> tuple[np.ndarray
     return (e_trot / e_tot).astype(np.float32), (e_hi / e_tot).astype(np.float32)
 
 
+
+_SENT_STEP_SAMPLES = 32   # 0.64s @ 50Hz
+_SENT_STEP_TOKENS  = 8    # 8 * 0.08s = 0.64s
+_SENT_WIN          = 128  # 2.56s @ 50Hz (128-pt rFFT)
+_SENT_HANN128      = np.hanning(_SENT_WIN).astype(np.float32)
+
+
+def _extract_mcu_sentinel_features_seq(X7: np.ndarray) -> np.ndarray:
+    """44-dim causal 3-axis 50Hz MCU features at 0.64s steps for the 3.2KB LightGBM sentinel."""
+    T = len(X7)
+    n_tok = T // 4
+    n_sub = (n_tok + _SENT_STEP_TOKENS - 1) // _SENT_STEP_TOKENS
+    if n_sub <= 0:
+        return np.zeros((0, 44), dtype=np.float32)
+    pad_l = _SENT_WIN - _SENT_STEP_SAMPLES
+    pad_r = max(0, (n_sub - 1) * _SENT_STEP_SAMPLES + _SENT_WIN - pad_l - T)
+    Xp = np.pad(X7.astype(np.float32), ((pad_l, pad_r), (0, 0)), mode="edge")
+    idx = (np.arange(n_sub) * _SENT_STEP_SAMPLES)[:, None] + np.arange(_SENT_WIN)[None, :]
+    W = Xp[idx]
+
+    feats = []
+    W5 = W[:, :, :5]
+    mu5 = W5.mean(axis=1)
+    dif5 = W5 - mu5[:, None, :]
+    std5 = np.sqrt((dif5 ** 2).mean(axis=1) + 1e-10)
+    ptp5 = W5.max(axis=1) - W5.min(axis=1)
+    mad5 = np.abs(dif5).mean(axis=1)
+    skew5 = np.clip((dif5 ** 3).mean(axis=1) / (std5 ** 3 + 1e-5), -6.0, 6.0)
+    feats.extend([mu5, std5, ptp5, mad5, skew5])
+
+    Wp = W[:, :, 5:7]
+    feats.extend([Wp.mean(axis=1), Wp.std(axis=1)])
+
+    acc3 = (W[:, :, :3] - mu5[:, None, :3]) * _SENT_HANN128[None, :, None]
+    sp3 = (np.abs(np.fft.rfft(acc3, axis=1)) ** 2).sum(axis=2)
+    etot = np.maximum(sp3[:, 2:62].sum(axis=1), 1e-8)
+    b_slow = sp3[:, 2:6].sum(axis=1) / etot
+    b_walk = sp3[:, 6:8].sum(axis=1) / etot
+    b_trot = sp3[:, 8:12].sum(axis=1) / etot
+    b_scr1 = sp3[:, 12:20].sum(axis=1) / etot
+    b_scr2 = sp3[:, 20:31].sum(axis=1) / etot
+    b_hi   = sp3[:, 31:62].sum(axis=1) / etot
+    peak3  = sp3[:, 2:62].max(axis=1) / etot
+    trot_hi_ratio = b_trot / (b_hi + b_scr2 + 0.02)
+    feats.append(np.stack([
+        np.log1p(etot), b_slow, b_walk, b_trot, b_scr1, b_scr2, b_hi, peak3, trot_hi_ratio
+    ], axis=1))
+
+    am = (W[:, :, 3] - mu5[:, None, 3]) * _SENT_HANN128[None, :]
+    spm = np.abs(np.fft.rfft(am, axis=1)) ** 2
+    em_tot = np.maximum(spm[:, 2:62].sum(axis=1), 1e-8)
+    em_scr = spm[:, 7:20].sum(axis=1) / em_tot
+    em_trot2 = spm[:, 15:24].sum(axis=1) / em_tot
+    feats.append(np.stack([em_scr, em_trot2], axis=1))
+
+    am_std = std5[:, 3]
+    K = 13
+    ap_hist = np.pad(am_std, (K - 1, 0), mode="edge")
+    tp_hist = np.pad(b_trot, (K - 1, 0), mode="edge")
+    h_idx = np.arange(n_sub)[:, None] + np.arange(K)[None, :]
+    h_std = ap_hist[h_idx]
+    h_trt = tp_hist[h_idx]
+    feats.append(np.stack([
+        (h_std >= 0.15).mean(axis=1),
+        (h_std < 0.025).mean(axis=1),
+        h_std.mean(axis=1),
+        h_trt.mean(axis=1),
+    ], axis=1))
+
+    F_out = np.concatenate(feats, axis=1).astype(np.float32)
+    return np.nan_to_num(F_out, nan=0.0, posinf=10.0, neginf=-10.0)
+
+
 class M2M16sRunner:
     def __init__(self, models_with_weights: list[tuple[nn.Module, float]], device: torch.device, meta: dict):
         self.models = models_with_weights
@@ -362,6 +435,19 @@ class M2M16sRunner:
         self.static_std_min = float(meta.get("static_std_min", 0.022))
         self.valley_split = bool(meta.get("valley_split", self.is_6cls))
         self.use_trot_guard = bool(meta.get("use_trot_guard", False))
+        self.sentinel_booster = None
+        self.sentinel_thr = 0.04
+        self.sentinel_pad_sub = 4
+        self.sentinel_min_std = 0.022
+        sent_cfg = meta.get("ml_sentinel")
+        if isinstance(sent_cfg, dict) and sent_cfg.get("booster_path"):
+            import lightgbm as lgb
+            bpath = str(sent_cfg["booster_path"])
+            if os.path.exists(bpath):
+                self.sentinel_booster = lgb.Booster(model_file=bpath)
+                self.sentinel_thr = float(sent_cfg.get("thr", 0.04))
+                self.sentinel_pad_sub = int(sent_cfg.get("pad_sub", 4))
+                self.sentinel_min_std = float(sent_cfg.get("min_std", 0.022))
         self.lock = threading.Lock()
 
     def predict_probs_6cls(self, X_raw_ch: np.ndarray, good: np.ndarray, n_out: int) -> np.ndarray:
@@ -378,6 +464,26 @@ class M2M16sRunner:
         if not starts or starts[-1] < T - WIN_IN:
             starts.append(max(0, T - WIN_IN))
         vs = [s for s in starts if good[s:s + WIN_IN].mean() > 0.2]
+        awake_tok = None
+        if self.sentinel_booster is not None and vs:
+            F_sub = _extract_mcu_sentinel_features_seq(X_raw_ch[:, :7])
+            if len(F_sub) > 0:
+                std_sub = F_sub[:, 8]
+                act_m = std_sub >= self.sentinel_min_std
+                p_sub = np.zeros(len(F_sub), dtype=np.float32)
+                if act_m.any():
+                    z = self.sentinel_booster.predict(F_sub[act_m])
+                    p_sub[act_m] = (1.0 / (1.0 + np.exp(-np.clip(z, -20.0, 20.0)))).astype(np.float32)
+                trig = act_m & (p_sub >= self.sentinel_thr)
+                if self.sentinel_pad_sub > 0:
+                    kern = np.ones(2 * self.sentinel_pad_sub + 1, dtype=np.int32)
+                    awake_sub = np.convolve(trig.astype(np.int32), kern, mode="same") > 0
+                else:
+                    awake_sub = trig
+                awake_tok = np.repeat(awake_sub, _SENT_STEP_TOKENS)[:n_out]
+                if len(awake_tok) < n_out:
+                    awake_tok = np.pad(awake_tok, (0, n_out - len(awake_tok)), mode="edge")
+                vs = [s for s in vs if awake_tok[s // 4 : min(n_out, s // 4 + STEP_OUT)].any()]
         if not vs:
             p_sum[:, 0] = 1.0
             return p_sum
@@ -400,7 +506,11 @@ class M2M16sRunner:
                     if ln > 0:
                         p_sum[o0:o1] += prow[:ln] * win_w[:ln]
                         w_sum[o0:o1] += win_w[:ln]
-        return np.where(w_sum > 0, p_sum / np.maximum(w_sum, 1e-6), np.array([1, 0, 0, 0, 0, 0], dtype=np.float32))
+        out_p6 = np.where(w_sum > 0, p_sum / np.maximum(w_sum, 1e-6), np.array([1, 0, 0, 0, 0, 0], dtype=np.float32))
+        if awake_tok is not None:
+            out_p6[~awake_tok, 5] = 0.0
+            out_p6[~awake_tok, 1] = np.maximum(out_p6[~awake_tok, 1], 1.0 - out_p6[~awake_tok, :5].sum(axis=1))
+        return out_p6
 
     def predict_probs_1d(self, X_raw_ch: np.ndarray, good: np.ndarray, n_out: int) -> np.ndarray:
         if self.is_6cls:

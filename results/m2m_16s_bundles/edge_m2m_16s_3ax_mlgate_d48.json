@@ -1,0 +1,56 @@
+{
+  "pipeline": "m2m_16s_6cls",
+  "version": "ssl_v5_clean13",
+  "arch": "edge_causal_mstcn_6cls_m2m",
+  "model_cfg": {
+    "d": 48,
+    "n_cls": 6,
+    "dropout": 0.1
+  },
+  "hz": 50.0,
+  "axes": 3,
+  "n_channels": 7,
+  "classes": [
+    "未佩戴",
+    "静止/休息",
+    "活动",
+    "抓挠"
+  ],
+  "ch_mean": [
+    0.6638628244400024,
+    0.6292174458503723,
+    1.0713255405426025,
+    0.7662807106971741,
+    0.18155570328235626,
+    0.24139459431171417,
+    0.015466256067156792
+  ],
+  "ch_std": [
+    0.6145569682121277,
+    0.5894386172294617,
+    0.6469677090644836,
+    0.5467647910118103,
+    0.764977216720581,
+    0.19044384360313416,
+    0.023427195847034454
+  ],
+  "thr": 0.5,
+  "min_mean": 0.56,
+  "min_dur": 2.0,
+  "merge_gap": 0.8,
+  "static_std_min": 0.022,
+  "valley_split": true,
+  "use_trot_guard": true,
+  "motion_gate": {
+    "channel": 2,
+    "notworn_g": 0.000684,
+    "still_g": 0.005
+  },
+  "ml_sentinel": {
+    "booster_path": "/app/results/m2m_16s_bundles/lgbm_sentinel_3kb_v5.txt",
+    "thr": 0.04,
+    "pad_sub": 4,
+    "min_std": 0.022,
+    "flash_kb": 3.2
+  }
+}
