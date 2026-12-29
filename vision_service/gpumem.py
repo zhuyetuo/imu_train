@@ -108,6 +108,8 @@ def release() -> dict:
     if t is None:
         return {"ok": False, "why": "没有 CUDA"}
     try:
+        if not t.cuda.is_initialized():
+            return {"ok": True, "freed_mib": 0, "reserved_mib": 0}
         before = t.cuda.memory_reserved()
         t.cuda.empty_cache()
         after = t.cuda.memory_reserved()
@@ -136,6 +138,8 @@ def trim(keep_mib: float = 4096.0) -> float:
     if t is None:
         return 0.0
     try:
+        if not t.cuda.is_initialized():
+            return 0.0
         idle = (t.cuda.memory_reserved() - t.cuda.memory_allocated()) / MIB
         if idle <= keep_mib:
             return 0.0
@@ -183,6 +187,28 @@ def smi() -> list[dict]:
     return out
 
 
+def gpu_name() -> str | None:
+    """显卡型号。走 nvidia-smi，**不碰 torch.cuda**——`get_device_name()`
+    会初始化 CUDA 上下文，光是为了显示型号就白占几百 MiB 显存。"""
+    g = smi()
+    return g[0]["name"] if g else None
+
+
+def context() -> dict:
+    """CUDA 上下文建了没有、占了多少。没初始化就只报未初始化，**绝不主动建上下文**。"""
+    t = _torch()
+    if t is None:
+        return {"initialized": False, "allocated_mib": 0, "reserved_mib": 0}
+    try:
+        if not t.cuda.is_initialized():
+            return {"initialized": False, "allocated_mib": 0, "reserved_mib": 0}
+        return {"initialized": True,
+                "allocated_mib": round(t.cuda.memory_allocated() / MIB, 1),
+                "reserved_mib": round(t.cuda.memory_reserved() / MIB, 1)}
+    except Exception as e:  # noqa: BLE001
+        return {"initialized": None, "error": f"{type(e).__name__}: {e}"}
+
+
 def report() -> dict:
     """显存明细。数都是 MiB。
 
@@ -202,6 +228,13 @@ def report() -> dict:
     if t is None:
         out["why"] = "没有 CUDA，显存明细不适用"
         return out
+    if not context().get("initialized"):
+        # 没建上下文 = 这个进程一 MiB 都没占。以前这里为了报数调 mem_get_info()，
+        # 反而把 CUDA 上下文建起来、白占几百 MiB——看一眼显存导致占显存。
+        out.update({"torch_allocated_mib": 0, "torch_reserved_mib": 0, "cached_idle_mib": 0,
+                    "device_used_mib": None, "device_total_mib": None, "non_torch_mib": None,
+                    "gpu": gpu_name(), "why": "torch 还没初始化 CUDA（没有模型加载过），进程不占显存"})
+        return out
     try:
         alloc = t.cuda.memory_allocated() / MIB
         reserved = t.cuda.memory_reserved() / MIB
@@ -218,7 +251,7 @@ def report() -> dict:
         "device_total_mib": round(total_b / MIB, 1),
         # 整卡用量减掉 torch 保留的：本进程的 onnxruntime / CUDA context + 别的进程
         "non_torch_mib": round(max(0.0, used - reserved), 1),
-        "gpu": t.cuda.get_device_name(0),
+        "gpu": gpu_name(),
     })
     out["note"] = (
         f"torch 保留 {out['torch_reserved_mib']:.0f} MiB，其中 {out['cached_idle_mib']:.0f} MiB "

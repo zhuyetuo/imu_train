@@ -318,7 +318,7 @@ def _load_model(weights: str, repo: str):
             "多半是这份 checkpoint 用的是另一组 n_feat/num_blocks——"
             "去仓库 Options/ 下找对应那个 yml 看参数"
         )
-    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    dev = config.resolve_device()
     net = net.to(dev).eval()
     _model_cache[key] = (net, dev)
     return net, dev

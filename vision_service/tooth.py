@@ -50,13 +50,7 @@ def _ensure_weights() -> str:
 
 
 def _pick_device() -> str:
-    if config.SAM_DEVICE != "cuda":
-        return config.SAM_DEVICE
-    try:
-        import torch
-        return "cuda" if torch.cuda.is_available() else "cpu"
-    except Exception:  # noqa: BLE001
-        return "cpu"
+    return config.resolve_device(config.SAM_DEVICE)
 
 
 def load():

@@ -132,7 +132,28 @@ class SegmentIn(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"ok": True, "sam": sam.status()}
+    # load=False：平台每隔几秒探一次 /health，不能因为"权重在"就把模型拉上卡——
+    # 那样 VISION_WARMUP=0 的"默认不预加载、不占显存"就白设了
+    return {"ok": True, "sam": sam.status(load=False), "cuda_ctx": gpumem.context()}
+
+
+class DeviceIn(BaseModel):
+    mode: str = Field(..., pattern="^(auto|cuda|cpu)$", description="auto=有卡用 GPU / cuda=强制 GPU / cpu=强制 CPU")
+
+
+@app.get("/api/v1/device")
+def device_status():
+    """当前设备模式，以及 auto 实际落到了 GPU 还是 CPU。"""
+    return models.device_status()
+
+
+@app.post("/api/v1/device")
+def set_device(body: DeviceIn):
+    """切设备（auto / cuda / cpu）。会先卸载已加载的模型，不会自动重新加载。"""
+    try:
+        return models.set_device(body.mode)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
 
 
 @app.get("/api/v1/sam/status")
@@ -164,6 +185,8 @@ class DogScanIn(BaseModel):
 
 @app.get("/api/v1/dog/status")
 def dog_status():
+    # 注意别改成 status(load=False)：平台靠 available 判断「能不能扫」，
+    # 没加载会被当成不可用，扫描按钮就灰了。这里加载属于"打开页面真要用"。
     return dog.status()
 
 

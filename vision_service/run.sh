@@ -17,6 +17,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# 清掉启动环境里的预加载库（调试器 / 沙箱会塞，比如 Trae 的 sbox.so）。它会被
+# 带进 python，torch 在里面看不到 /dev/nvidia*，于是 cuda.is_available() 是 False，
+# SAM / YOLO 悄悄退回 CPU——慢十几倍，/status 还只报"设备是 cpu"。服务不需要预加载库。
+unset LD_PRELOAD
+
 # 本机私有配置（API key 之类）放 vision_service/.env，一行一个 KEY=VALUE，不进 git。
 # 「画面找片段」要 ANTHROPIC_API_KEY，写在这里就不用每次起服务都 export 一遍。
 if [ -f vision_service/.env ]; then
@@ -36,8 +41,10 @@ export MATERIAL_ROOT="${MATERIAL_ROOT:-/home/toky/alg_material}"
 PID_FILE="vision_service/.run.pid"
 LOG_FILE="vision_service/.run.log"
 # 起服务的命令。抽成变量是为了能被测试替换掉——不然要验证"后台起没起来、
-# down 停不停得掉"就只能真去装 SAM 和权重
-VISION_RUN_CMD="${VISION_RUN_CMD:-python -m vision_service.app}"
+# down 停不停得掉"就只能真去装 SAM 和权重。
+# 再套一层 env -u LD_PRELOAD：上面 unset 只管这个 shell，有的启动方式（setsid /
+# nohup / 工具注入）会把它又带回来，python 里就看不到 GPU 了
+VISION_RUN_CMD="${VISION_RUN_CMD:-env -u LD_PRELOAD python -m vision_service.app}"
 PY_BIN="${PY_BIN:-python}"
 # pip 源：几个国内镜像 + 官方测速选最快的（结果缓存一天）。手动指定就不测：
 #   PIP_INDEX_URL=https://pypi.org/simple ./up.sh deploy

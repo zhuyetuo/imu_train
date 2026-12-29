@@ -330,7 +330,7 @@ def infer_file(path, model, classes, window_size, stride, device_hz, model_hz, g
     # **喂几个通道要跟模型训练时一致。** n_channels 是含姿态角那两列的总数
     # （6 轴 → 8，3 轴 → 5），所以传感器通道是它减 2。拿 6 轴数据喂 3 轴模型
     # （或反过来）特征维数就对不上，轻则报错，重则悄悄算出一串没意义的数。
-    sensor_ch = max(3, int(n_channels) - (4 if channel_mode == "inv_pose" else 2))
+    sensor_ch = max(3, int(n_channels) - (6 if channel_mode == "inv_pose_rhythm9" else (4 if channel_mode == "inv_pose" else 2)))
     data_in = acc_ds if sensor_ch <= 3 else np.concatenate([acc_ds, gyro_ds], axis=1)
     # 先扔掉没有真实信号的样本（采集端断连时的空值 / 六轴全 0 占位行），
     # 再对剩下的每一段独立滑窗。掉线段里一个窗口都不会有，窗口也不会横跨
@@ -343,7 +343,7 @@ def infer_file(path, model, classes, window_size, stride, device_hz, model_hz, g
         return
 
     # 模型输入：训练时怎么映射的这里就怎么映射（tilt / inv，见 gravity_align.map_channels）
-    if channel_mode == "inv_pose":
+    if channel_mode in ("inv_pose", "inv_pose_rhythm9"):
         pose_full = compute_session_pose_channels(acc_ds, hz=model_hz, good_mask=good_ds)
         pose_w = np.stack([pose_full[si:si + window_size] for si in start_indices]).astype(np.float32)
         X_aligned = map_channels(X, channel_mode, gravity_aligned, pose_windows=pose_w)

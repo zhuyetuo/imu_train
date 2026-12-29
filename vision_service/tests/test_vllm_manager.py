@@ -86,7 +86,7 @@ def test_起停_日志_状态(monkeypatch, tmp_path):
 def test_模型服务页的映射(monkeypatch, tmp_path):
     _reset(monkeypatch, tmp_path)
     row = next(m for m in models.list_models() if m["key"] == "vllm")
-    assert row["available"] is False and "没启动" in row["error"] and row["vllm"]["weights_ready"] is True
+    assert row["available"] is False and "没启动" in row["note"] and row["error"] is None and row["vllm"]["weights_ready"] is True
     monkeypatch.setattr(vm, "start", lambda: {"ok": True, "note": "x"})
     r = models.act("vllm", "load")
     assert r["ok"] is True
@@ -115,7 +115,7 @@ def test_下载进度_按目录体积和总大小算(monkeypatch, tmp_path):
     p2 = vm.download_progress()
     assert p2["speed_mbps"] > 0 and p2["eta_s"] is not None
     row = next(m for m in models.list_models() if m["key"] == "vllm")
-    assert row["loading"] is True and "%" in row["error"] and row["progress"]["pct"] == 20.0
+    assert row["loading"] is True and "%" in row["note"] and row["progress"]["pct"] == 20.0
     # 总大小拿不到：只报已下多少
     vm._dl["total"] = 0
     p3 = vm.download_progress()
@@ -282,7 +282,7 @@ def test_docker后端_没镜像先拉_没daemon报人话(monkeypatch, tmp_path):
     r = vm.start()
     assert r["ok"] is False and r.get("pulling") is True and started
     row = next(m for m in models.list_models() if m["key"] == "vllm")
-    assert "镜像" in row["error"]
+    assert "镜像" in row["note"]
     calls, state = _docker(monkeypatch, tmp_path, daemon=False)
     r = vm.start()
     assert r["ok"] is False and "docker 不可用" in r["error"]

@@ -72,7 +72,7 @@ def _load():
             return
         try:
             # 想要 cuda 且 onnxruntime 真有 CUDA provider 才用；没有就 CPU（GPU 版包 run.sh 会装）
-            want = (config.POSE_DEVICE or "").startswith("cuda")
+            want = config.resolve_device(config.POSE_DEVICE) == "cuda"
             dev = "cuda" if want and _has_cuda_provider() else "cpu"
             _model = RTMPose(onnx_model=p, model_input_size=(config.POSE_INPUT, config.POSE_INPUT),
                              backend="onnxruntime", device=dev)

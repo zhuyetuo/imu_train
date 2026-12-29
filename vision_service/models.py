@@ -7,6 +7,8 @@
 """
 
 from __future__ import annotations
+import threading
+import os
 
 import time
 
@@ -23,6 +25,7 @@ def meter(key: str) -> dict:
 
 
 def record(key: str, ms: float, frames: int = 1, ok: bool = True) -> None:
+    _LAST_USED[key] = time.monotonic()
     _meter.record(key, ms, frames, ok)
 
 
@@ -34,7 +37,8 @@ def _cuda_free() -> None:
     try:
         import torch
 
-        if torch.cuda.is_available():
+        # is_initialized() 不建上下文；没建过就别调 empty_cache，那个会把上下文建起来
+        if torch.cuda.is_available() and torch.cuda.is_initialized():
             torch.cuda.empty_cache()
     except Exception:  # noqa: BLE001
         pass
@@ -43,7 +47,8 @@ def _cuda_free() -> None:
 # ── 每个模型：轻量状态（不触发加载）/ 加载 / 卸载 / 测试 ──────────────
 
 def _dog_status() -> dict:
-    return {"available": dog._model is not None, "error": dog._load_error, "device": dog._device_used,
+    return {"available": dog._model is not None, "error": dog._load_error,
+            "device": dog._device_used or config.resolve_device(config.SAM_DEVICE),
             "weights": config.DOG_WEIGHTS, "warm": dog._warm}
 
 
@@ -68,7 +73,8 @@ def _dog_test() -> dict:
 
 
 def _sam_status() -> dict:
-    return {"available": sam._model is not None, "error": sam._load_error, "device": sam._device_used,
+    return {"available": sam._model is not None, "error": sam._load_error,
+            "device": sam._device_used or config.resolve_device(config.SAM_DEVICE),
             "weights": config.SAM_CHECKPOINT, "warm": sam._warm}
 
 
@@ -123,10 +129,10 @@ def _embed_test() -> dict:
 
 def _pose_status() -> dict:
     st = pose.status()
-    err = st["error"]
-    if st["available"] and st["device"] == "cpu" and (config.POSE_DEVICE or "").startswith("cuda"):
-        err = "在 CPU 上跑：onnxruntime 没有 CUDA provider（重跑 ./up.sh deploy 会装 onnxruntime-gpu）"
-    return {"available": st["available"], "error": err, "device": st["device"], "weights": config.POSE_ONNX}
+    err, note = st["error"], None
+    if st["available"] and st["device"] == "cpu" and config.resolve_device(config.POSE_DEVICE) == "cuda":
+        note = "在 CPU 上跑：onnxruntime 没有 CUDA provider（重跑 ./up.sh deploy 会装 onnxruntime-gpu）"
+    return {"available": st["available"], "error": err, "note": note, "device": st["device"], "weights": config.POSE_ONNX}
 
 
 def _pose_unload() -> None:
@@ -150,34 +156,40 @@ def _pose_test() -> dict:
 
 def _vllm_status() -> dict:
     st = vllm_manager.status()
+    # error 只表示"真出事了"（起崩了、下载/拉镜像失败），页面据此显示「不可用」；
+    # 没启动、权重没齐、镜像还没拉、正在加载这些都只是"还没就绪"，放 note，
+    # 页面显示「未加载」/「加载中」。
+    note, err = None, None
     if st["ready"]:
-        err = None
+        pass
     elif st["running"]:
         sp = st.get("startup_progress") or {}
-        err = f"模型加载中：{sp.get('stage', '')}（{sp.get('pct', 0)}%，已用 {sp.get('elapsed_s', 0)} 秒；7B 一般一两分钟）"
+        note = f"模型加载中：{sp.get('stage', '')}（{sp.get('pct', 0)}%，已用 {sp.get('elapsed_s', 0)} 秒；7B 一般一两分钟）"
     elif st["downloading"]:
         pr = st.get("download_progress") or {}
         if pr.get("total_mb"):
             eta = f"，预计还要 {pr['eta_s'] // 60} 分 {pr['eta_s'] % 60} 秒" if pr.get("eta_s") is not None else ""
-            err = (f"正在下权重：{pr['pct']}%（{pr['done_mb'] / 1000:.2f} / {pr['total_mb'] / 1000:.2f} GB，"
-                   f"{pr['speed_mbps']} MB/s{eta}）")
+            note = (f"正在下权重：{pr['pct']}%（{pr['done_mb'] / 1000:.2f} / {pr['total_mb'] / 1000:.2f} GB，"
+                    f"{pr['speed_mbps']} MB/s{eta}）")
         else:
-            err = f"正在下权重：已下 {pr.get('done_mb', 0) / 1000:.2f} GB，{pr.get('speed_mbps', 0)} MB/s；" + "；".join(st["download_log"][-1:])
+            note = f"正在下权重：已下 {pr.get('done_mb', 0) / 1000:.2f} GB，{pr.get('speed_mbps', 0)} MB/s；" + "；".join(st["download_log"][-1:])
     elif st.get("pulling"):
-        err = f"正在拉镜像 {st.get('image')}（十几 GB）：" + "；".join(st.get("pull_log") or [])
+        note = f"正在拉镜像 {st.get('image')}（十几 GB）：" + "；".join(st.get("pull_log") or [])
     elif st.get("exited"):
         errs = st.get("log_errors") or []
         err = f"vllm {'容器' if st.get('backend') == 'docker' else '进程'}退出了（code {st.get('exit_code')}）：" + (errs[0] if errs else "看日志") + "。点「日志」看全部"
     else:
         if st.get("backend") == "docker":
             not_installed = ("docker 不可用（没装或 daemon 没起）" if not st.get("docker_available") else
-                             (st.get("pull_error") or f"镜像 {st.get('image')} 还没拉（点启动会拉；或 ./up.sh deploy 时拉）"))
+                             f"镜像 {st.get('image')} 还没拉（点启动会拉；或 ./up.sh deploy 时拉）")
         else:
             not_installed = "没装 vllm（VLLM_BACKEND=process 时重跑 ./up.sh deploy -g 会自动装）"
-        err = st["error"] or st["download_error"] or (
-            not_installed if not st["installed"] else
-            f"权重还没齐（缺 {', '.join(st.get('missing_files') or [])}；点启动会接着下）" if not st["weights_ready"] else "没启动")
-    return {"available": bool(st["ready"]), "error": err, "device": "cuda" if st["running"] else None,
+        err = st["download_error"] or st.get("pull_error") or st["error"]
+        if err is None:
+            note = not_installed if not st["installed"] else (
+                f"权重还没齐（缺 {', '.join(st.get('missing_files') or [])}；点启动会接着下）" if not st["weights_ready"] else "没启动")
+    return {"available": bool(st["ready"]), "error": err, "note": note,
+            "device": "cuda" if st["running"] else None,
             "weights": st["local_dir"], "warm": st["ready"], "loading": bool(st["running"] and not st["ready"]) or st["downloading"],
             "progress": st.get("download_progress"),
             "startup": st.get("startup_progress"),
@@ -199,11 +211,16 @@ def _vllm_unload() -> None:
 
 def _seg_status() -> dict:
     st = segmask.status()
-    err = st["error"]
+    # "还没加载" / "抠图关着" 都不是故障，放 note（页面显示「未加载」）；
+    # 只有真的加载失败才进 error（页面显示「不可用」）
+    err = segmask._load_error
+    note = None
     if not st["enabled"]:
-        err = "EMBED_MASK_BG=0 关着：建索引 / 找相似不抠狗"
-    return {"available": st["available"], "error": err, "device": st["device"], "weights": config.SEG_WEIGHTS,
-            "loading": st["loading"]}
+        note = "EMBED_MASK_BG=0 关着：建索引 / 找相似不抠狗"
+    elif err is None:
+        note = st["error"]
+    return {"available": st["available"], "error": err, "note": note, "device": st["device"],
+            "weights": config.SEG_WEIGHTS, "loading": st["loading"]}
 
 
 def _seg_load() -> dict:
@@ -234,7 +251,7 @@ def _seg_test() -> dict:
 def _lowlight_status() -> dict:
     """夜视增强模型（Retinexformer）。**没配也不算坏**——按片段的「夜视」照样
     能给"只拉伸"和"多帧堆栈"两张，那两张还不编造像素。所以这里报的是
-    "配没配"，而不是"能不能用"。
+    "配没配"，而不是"能不能用"；说明放 note，不要标成不可用。
     """
     import os
 
@@ -253,9 +270,10 @@ def _lowlight_status() -> dict:
         "available": loaded,
         "device": "cuda" if loaded else None,
         "weights": w or "（没配）",
-        "error": ("没配：" + "；".join(missing) +
-                  "。不配也能用——「夜视」里的「只拉伸」和「多帧堆栈」照常出，"
-                  "而且那两张不编造像素") if missing else (None if loaded else "已配好，第一次用时加载"),
+        "error": None,
+        "note": ("没配：" + "；".join(missing) +
+                 "。不配也能用——「夜视」里的「只拉伸」和「多帧堆栈」照常出，"
+                 "而且那两张不编造像素") if missing else (None if loaded else "已配好，第一次用时加载"),
     }
 
 
@@ -391,6 +409,35 @@ def act(key: str, action: str) -> dict:
     raise ValueError(action)
 
 
+def device_status() -> dict:
+    """当前设备模式（auto / cuda / cpu）和 auto 实际落到的设备。"""
+    return {"mode": config.device_mode(), "resolved": config.resolve_device(),
+            "env_default": config.VISION_DEVICE, "cuda": dog.cuda_report()}
+
+
+def set_device(mode: str) -> dict:
+    """切设备：先卸载已加载的模型（不然还占着旧设备、显存也不放），再改下一次加载的选择。
+
+    **卸载后不自动加载**——跟"默认不预加载"一致，真正用到时才在新设备上加载。
+    """
+    mode = (mode or "").strip().lower()
+    if mode not in ("auto", "cuda", "cpu"):
+        raise ValueError("mode 只能是 auto / cuda / cpu")
+    if mode == "cuda" and config.resolve_device("auto") != "cuda":
+        raise ValueError("这台机器看不到 CUDA（torch.cuda.is_available() 是 False），选 auto 或 cpu 吧")
+    changed = mode != config.device_mode()
+    released: list[str] = []
+    if changed:
+        for key, spec in REGISTRY.items():
+            try:
+                spec["unload"]()
+                released.append(key)
+            except Exception as e:  # noqa: BLE001 - 某个卸不掉不该挡住其它的
+                released.append(f"{key}(失败: {type(e).__name__})")
+        config.set_device(mode)
+    return {"ok": True, "changed": changed, "released": released, **device_status()}
+
+
 def overview() -> dict:
     gpu = None
     try:
@@ -400,10 +447,45 @@ def overview() -> dict:
     return {"started_at": _started, "uptime_s": int(time.time() - _started), "gpu": gpu, "models": list_models()}
 
 
-__all__ = ["record", "meter", "reset_meter", "list_models", "act", "overview", "REGISTRY"]
+__all__ = ["record", "meter", "reset_meter", "list_models", "act", "overview", "REGISTRY",
+           "device_status", "set_device"]
 
 # 夜视默认关着：实测这一路夜间只有 26 级动态范围，判不出动作；模型那条还在编。
 # 关着时干脆不注册，省得「模型服务」页上摆一行点了没用的。想再试：
 # vision_service/.env 里写 LOWLIGHT_ENABLED=1
 if not config.LOWLIGHT_ENABLED:
     REGISTRY.pop("lowlight", None)
+
+
+# 空闲自动卸载：任意视觉模型超过 VISION_IDLE_S（默认 600s = 10 分钟）无调用自动卸载释放显存
+_VISION_IDLE_S = float(os.environ.get("VISION_IDLE_S", "600"))
+_LAST_USED: dict[str, float] = {}
+
+
+def _touch_model(key: str) -> None:
+    _LAST_USED[key] = time.monotonic()
+
+
+def _vision_idle_reaper() -> None:
+    while True:
+        time.sleep(60.0)
+        if _VISION_IDLE_S <= 0:
+            continue
+        now = time.monotonic()
+        for key, spec in list(REGISTRY.items()):
+            try:
+                st = spec["status"]()
+                if not st.get("loaded"):
+                    continue
+                last = _LAST_USED.get(key, 0.0)
+                if last == 0.0:
+                    _LAST_USED[key] = now
+                    continue
+                if now - last >= _VISION_IDLE_S:
+                    spec["unload"]()
+                    _LAST_USED.pop(key, None)
+            except Exception:
+                pass
+
+
+threading.Thread(target=_vision_idle_reaper, name="vision-idle-reaper", daemon=True).start()

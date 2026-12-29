@@ -18,7 +18,7 @@ import time
 
 import numpy as np
 
-from . import config
+from . import config, gpumem
 
 _model = None
 _load_error: str | None = None
@@ -66,9 +66,7 @@ def _load_locked():
     try:
         from sam2.build_sam import build_sam2
 
-        device = config.SAM_DEVICE
-        if device == "cuda" and not torch.cuda.is_available():
-            device = "cpu"
+        device = config.resolve_device(config.SAM_DEVICE)
         model = build_sam2(config.SAM_MODEL_CFG, config.SAM_CHECKPOINT, device=device)
         _model = SAM2ImagePredictor(model)
         globals()["_device_used"] = device
@@ -76,16 +74,22 @@ def _load_locked():
         _load_error = f"加载失败：{type(e).__name__}: {e}"
 
 
-def status() -> dict:
-    # 权重文件出现了就立刻重试一次，不等退避——运维刚把权重拷进去，
-    # 下一件事一定是刷这个接口看好没好
-    _load(force=os.path.isfile(config.SAM_CHECKPOINT) and _model is None)
+def status(load: bool = True) -> dict:
+    """load=False 只报现状、绝不加载。
+
+    /health 必须用 False：平台每隔几秒探一次，而这里看到权重在就会立刻加载，
+    等于把 VISION_WARMUP=0 的"默认不预加载"悄悄废掉。
+    """
+    if load:
+        # 权重文件出现了就立刻重试一次，不等退避——运维刚把权重拷进去，
+        # 下一件事一定是刷这个接口看好没好
+        _load(force=os.path.isfile(config.SAM_CHECKPOINT) and _model is None)
     return {
         "available": _model is not None,
         "checkpoint": config.SAM_CHECKPOINT,
         # device 报**实际**用的那个，不是配置值。配置写 cuda、实际退回 cpu 的时候，
         # 报配置值等于让状态接口撒谎——而"慢十几倍"这件事没有任何别的提示
-        "device": _device_used or config.SAM_DEVICE,
+        "device": _device_used or config.resolve_device(config.SAM_DEVICE),
         "cuda": cuda_report(),
         "error": _load_error,
         # 平台据此区分「模型坏了」和「还在预热」：前者置灰按钮并显示原因，
@@ -388,7 +392,7 @@ def cuda_report() -> dict:
 
     状态接口宁可多报几个字段，也不能报一个"看起来对"的值。
     """
-    out = {"wanted": config.SAM_DEVICE, "cuda_available": None,
+    out = {"wanted": config.device_mode(), "cuda_available": None,
            "torch": None, "cuda_build": None, "gpu": None, "why": None}
     try:
         import torch
@@ -405,10 +409,15 @@ def cuda_report() -> dict:
         out["why"] = f"torch.cuda.is_available() 出错：{type(e).__name__}: {e}"
         return out
     if out["cuda_available"]:
+        # 走 nvidia-smi，别用 torch.cuda.get_device_name()——它会把 CUDA 上下文建起来，
+        # 平台每次轮询状态就白占几百 MiB 显存
         try:
-            out["gpu"] = torch.cuda.get_device_name(0)
+            out["gpu"] = gpumem.gpu_name()
         except Exception:  # noqa: BLE001
             pass
+        return out
+    if config.device_mode() == "cpu":
+        # 配置就是要 CPU（VISION_DEVICE=cpu）：CUDA 用不上是预期，不是故障
         return out
     if not out["cuda_build"]:
         out["why"] = ("装的是 CPU 版 torch（torch.version.cuda 是 None）。"

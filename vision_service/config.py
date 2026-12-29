@@ -5,8 +5,11 @@ vision_service 的配置，全部走环境变量，风格跟 label_service/confi
   VISION_SERVICE_PORT 监听端口（默认 8385；label_service 是 8383，别撞上）
   SAM_CHECKPOINT      SAM 2.1 权重（默认 vision_service/weights/sam2.1_hiera_base_plus.pt，不在仓库里）
   SAM_MODEL_CFG       SAM 2.1 的 config 名（默认 configs/sam2.1/sam2.1_hiera_b+.yaml，由 sam2 包提供）
-  SAM_DEVICE          cuda / cpu（默认 cuda，没有卡会自动退回 cpu）
-  VISION_WARMUP       启动时预热模型（默认 1；设 0 退回懒加载，第一刀要多等十几秒）
+  VISION_DEVICE       auto / cuda / cpu（默认 auto：有 CUDA 就用 GPU，没有退回 CPU；
+                      cuda = 强制 GPU，cpu = 强制 CPU。SAM / 狗检测 / 分割 / 向量 /
+                      姿态 / 低光增强全听这个；「模型服务」页可运行时切换）
+  SAM_DEVICE          单独覆盖 SAM（以及共用它的狗检测/分割/牙齿）的设备，留空 = 跟 VISION_DEVICE
+  VISION_WARMUP       启动时预热模型（默认 0 按需加载；设 1 才启动预热，第一刀要多等十几秒）
   VIDEO_ROOT          采集视频的 NAS 挂载点（默认 /home/toky/ai_data），扫描路径相对它
   DOG_WEIGHTS         画面狗检测的 COCO 预训练权重（默认 models/vision/yolo/yolo26x.pt，实测 nano 在夜里红外上漏 98%）
   VISION_LOG_DIR      日志目录（默认 vision_service/logs）
@@ -68,14 +71,56 @@ def _env(name: str, default: str) -> str:
     return os.environ.get(name, default)
 
 
+# 设备开关。auto = 有 CUDA 就用 GPU、没有退回 CPU（默认）；cuda = 强制 GPU；
+# cpu = 强制 CPU（把显存整个留给别的服务，或者验收 CPU 版效果）。不设就是 auto。
+VISION_DEVICE = _env("VISION_DEVICE", "auto").strip().lower()
+
+# 运行时切换（「模型服务」页的 auto / cuda / cpu 按钮）。不落盘：重启回到
+# VISION_DEVICE（默认 auto），跟"默认跑 GPU"一致。
+_device_mode: str | None = None
+
+
+def device_mode() -> str:
+    """当前生效的模式：运行时切的 > 环境变量 > auto。"""
+    return _device_mode or VISION_DEVICE or "auto"
+
+
+def set_device(mode: str) -> None:
+    """切换运行时设备。只改"下一次加载用哪"，已经加载的模型由调用方先卸载。"""
+    global _device_mode
+    m = (mode or "").strip().lower()
+    if m not in ("auto", "cuda", "cpu"):
+        raise ValueError("mode 只能是 auto / cuda / cpu")
+    _device_mode = m
+
+
+def resolve_device(want: str | None = None) -> str:
+    """把 auto / cuda / cpu 落成实际能用的设备名。
+
+    auto 才做"看不到卡就退回 CPU"；显式写 cuda 的不偷偷退回——不然 /health
+    和实际都在说 cuda，人以为在用 GPU，其实慢十几倍。
+    """
+    w = (want or _device_mode or VISION_DEVICE or "auto").strip().lower()
+    if w == "cpu":
+        return "cpu"
+    if w in ("cuda", "gpu"):
+        return "cuda"
+    try:
+        import torch
+
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    except Exception:  # noqa: BLE001 - 没装 torch 就是只能用 CPU
+        return "cpu"
+
+
 MATERIAL_ROOT  = _env("MATERIAL_ROOT", "/home/toky/alg_material")
 PORT           = int(_env("VISION_SERVICE_PORT", "8385"))
 SAM_CHECKPOINT = _env("SAM_CHECKPOINT", os.path.join(HERE, "weights", "sam2.1_hiera_base_plus.pt"))
 SAM_MODEL_CFG  = _env("SAM_MODEL_CFG", "configs/sam2.1/sam2.1_hiera_b+.yaml")
-SAM_DEVICE     = _env("SAM_DEVICE", "cuda")
+SAM_DEVICE     = _env("SAM_DEVICE", "")   # 空 = 跟着 VISION_DEVICE / 页面上的切换
 # 启动时预热（加载权重 + 空跑一次推理）。设 0 退回原来的懒加载：
 # 第一次调用才加载，那一刀要多等十几秒。
-WARMUP         = _env("VISION_WARMUP", "1") not in ("0", "false", "False", "")
+WARMUP         = _env("VISION_WARMUP", "0") not in ("0", "false", "False", "")
 
 # ── 画面狗检测 ────────────────────────────────────────────────────────
 # 视频在另一个 NAS 上（采集数据），跟素材库（照片）不是一棵树，所以单独一个根。

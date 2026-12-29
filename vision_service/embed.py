@@ -124,8 +124,7 @@ def _do_load() -> None:
                 errors.append(f"Auto 类：{_cause(e2)}")
         if m is None:
             raise RuntimeError("；".join(errors))
-        want = config.EMBED_DEVICE
-        _device = "cuda" if (want == "cuda" and torch.cuda.is_available()) else "cpu"
+        _device = config.resolve_device(config.EMBED_DEVICE)
         with gpumem.track(f"画面向量 {config.EMBED_MODEL.split('/')[-1]}", _device):
             _model = m.to(_device).eval()
         _load_error = None

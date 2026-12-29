@@ -114,7 +114,7 @@ def append_raw_tilt_batch(X: np.ndarray) -> np.ndarray:
 #   jerk  = |a_t − a_{t−1}|      第一个样本记 0
 # 通道数和排布跟 tilt 一样（3 轴 5 路、6 轴 8 路，前面是「传感器」通道、最后两路是角度类），
 # 特征提取（时域全部通道 / 频域前 n_sensor 路）一行不用改；端侧 C 见 algo_tinyml core/tm_imu.c。
-CHANNEL_MODES = ("tilt", "inv", "inv_pose")
+CHANNEL_MODES = ("tilt", "inv", "inv_pose", "inv_pose_rhythm9")
 
 
 def invariant_channels(window: np.ndarray) -> np.ndarray:
@@ -213,6 +213,34 @@ def map_channels(X: np.ndarray, channel_mode: str = "tilt", use_gravity_align: b
         raise ValueError(f"channel_mode 只能是 {CHANNEL_MODES}，收到 {channel_mode!r}")
     if X.ndim != 3:
         return X
+    if channel_mode == "inv_pose_rhythm9":
+        base7 = map_channels(X, "inv_pose", use_gravity_align, pose_windows=pose_windows)
+        if len(X) == 0:
+            return np.empty((0, X.shape[1], base7.shape[2] + 2), dtype=np.float32)
+        from scipy.signal import butter, lfilter
+        bp_b, bp_a = butter(2, [3.0 / 12.5, 8.0 / 12.5], btype="bandpass")
+        N, T, _ = base7.shape
+        am = base7[:, :, 2]
+        ac = am - am.mean(axis=1, keepdims=True)
+        bp = lfilter(bp_b, bp_a, ac, axis=1).astype(np.float32)
+        env = np.abs(bp)
+        pad = np.pad(env, ((0, 0), (2, 2)), mode="edge")
+        env_sm = (pad[:, 0:T] + pad[:, 1:T+1] + pad[:, 2:T+2] + pad[:, 3:T+3] + pad[:, 4:T+4]) * 0.2
+        bp_z = bp - bp.mean(axis=1, keepdims=True)
+        ac_max = np.zeros(N, dtype=np.float32)
+        for lag in range(3, 9):
+            a = bp_z[:, lag:]; b = bp_z[:, :-lag]
+            num = np.sum(a * b, axis=1)
+            d_lag = np.sqrt((np.sum(a * a, axis=1) + 1e-6) * (np.sum(b * b, axis=1) + 1e-6))
+            ac_max = np.maximum(ac_max, np.clip(num / d_lag, 0.0, 1.0))
+        tot_e = np.sum(ac * ac, axis=1) + 1e-6
+        bp_ratio = np.clip(np.sum(bp * bp, axis=1) / tot_e, 0.0, 1.0)
+        rhythm_score = (ac_max * np.sqrt(bp_ratio))[:, None] * np.ones((1, T), dtype=np.float32)
+        out9 = np.empty((N, T, base7.shape[2] + 2), dtype=np.float32)
+        out9[:, :, :base7.shape[2]] = base7
+        out9[:, :, base7.shape[2]] = env_sm
+        out9[:, :, base7.shape[2] + 1] = rhythm_score
+        return out9
     if channel_mode == "inv_pose":
         base = map_channels(X, "inv", use_gravity_align)
         if len(X) == 0:

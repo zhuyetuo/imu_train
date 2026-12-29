@@ -675,7 +675,7 @@ def status() -> dict:
         "error": err,
         "model": config.SEEK_MODEL,
         "providers": list(llmmod.PROVIDERS),
-        "dog": dog.status().get("available"),
+        "dog": dog.status(load=False).get("available"),
     }
 
 

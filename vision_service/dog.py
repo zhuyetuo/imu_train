@@ -172,17 +172,17 @@ def _pick_device() -> str:
     predict 里抛错或自己退回，两种都不会有人看见。
     """
     want = config.SAM_DEVICE
-    if want != "cuda":
-        return want
-    try:
-        import torch
-        return "cuda" if torch.cuda.is_available() else "cpu"
-    except Exception:  # noqa: BLE001
-        return "cpu"
+    return config.resolve_device(want)
 
 
-def status() -> dict:
-    _load()
+def status(load: bool = True) -> dict:
+    """load=False 只看现状、不加载（平台每秒轮询的状态接口用它）。
+
+    平台会反复问"/api/v1/seek/status"这类问题，要是每次进来都 _load()，
+    服务一启动狗检测就被拽上卡——用户看到的就是「怎么还有个会自动加载」。
+    """
+    if load:
+        _load()
     return {
         "available": _model is not None,
         # 把**实际加载的**那个也报出来：DOG_WEIGHTS 改了但服务没重启的话，
@@ -191,7 +191,7 @@ def status() -> dict:
         "loaded_weights": getattr(getattr(_model, "ckpt_path", None), "__str__", lambda: None)()
         if _model is not None else None,
         # 实际设备从模型身上读，读不到才退回配置值——配置值只代表"想要哪个"
-        "device": _device_used or config.SAM_DEVICE,
+        "device": _device_used or config.resolve_device(config.SAM_DEVICE),
         "cuda": cuda_report(),
         "error": _load_error,
         "warm": _warm,
@@ -414,7 +414,7 @@ def cuda_report() -> dict:
 
     状态接口宁可多报几个字段，也不能报一个"看起来对"的值。
     """
-    out = {"wanted": config.SAM_DEVICE, "cuda_available": None,
+    out = {"wanted": config.device_mode(), "cuda_available": None,
            "torch": None, "cuda_build": None, "gpu": None, "why": None}
     try:
         import torch
@@ -431,10 +431,15 @@ def cuda_report() -> dict:
         out["why"] = f"torch.cuda.is_available() 出错：{type(e).__name__}: {e}"
         return out
     if out["cuda_available"]:
+        # 走 nvidia-smi 拿型号：torch.cuda.get_device_name() 会初始化 CUDA 上下文，
+        # 状态接口被平台轮询时就会白白占住几百 MiB 显存
         try:
-            out["gpu"] = torch.cuda.get_device_name(0)
+            out["gpu"] = gpumem.gpu_name()
         except Exception:  # noqa: BLE001
             pass
+        return out
+    if config.device_mode() == "cpu":
+        # 配置就是要 CPU（VISION_DEVICE=cpu）：CUDA 用不上是预期，不是故障
         return out
     if not out["cuda_build"]:
         out["why"] = ("装的是 CPU 版 torch（torch.version.cuda 是 None）。"
