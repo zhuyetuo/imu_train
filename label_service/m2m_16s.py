@@ -587,12 +587,29 @@ def load_m2m_16s_bundle(model_path: str) -> dict[str, Any]:
         loaded.append((net, 1.0))
 
     runner = M2M16sRunner(loaded, device, meta)
+    low_hz_runner = None
+    low_pt = model_path[:-3] + "_16hz.pt"
+    low_js = model_path[:-3] + "_16hz.json"
+    if os.path.exists(low_pt) and os.path.exists(low_js):
+        try:
+            with open(low_js, encoding="utf-8") as lf:
+                lmeta = json.load(lf)
+            lin_ch = int(lmeta["n_channels"])
+            lnet = _build_arch(lmeta["arch"], lin_ch, lmeta.get("model_cfg") or {})
+            lnet.load_state_dict(torch.load(low_pt, map_location=device, weights_only=False))
+            lnet.to(device).eval()
+            low_hz_runner = M2M16sRunner([(lnet, 1.0)], device, lmeta)
+            print(f"[模型 M2M-16s] 已挂载 <=20Hz 频带对齐子分支: {os.path.basename(low_pt)} thr={low_hz_runner.thr} min_mean={low_hz_runner.min_mean}")
+        except Exception as exc:
+            print(f"[模型 M2M-16s] 加载 16Hz 子分支失败（跳过）: {exc}")
     classes = meta.get("classes") or ["未佩戴", "静止/休息", "活动", "抓挠"]
     axes = int(meta.get("axes", 3 if in_ch < 8 else 6))
     print(f"[模型 M2M-16s] pipeline={meta.get('pipeline')} arch={meta.get('arch')} members={len(loaded)} "
           f"device={device} axes={axes} thr={runner.thr} min_mean={runner.min_mean} min_dur={runner.min_dur}s")
     return {
         "model": runner,
+        "low_hz_model": low_hz_runner,
+        "model_path": model_path,
         "m2m_16s": True,
         "classes": classes,
         "is_dl": True,
@@ -783,6 +800,25 @@ def infer_one_m2m_16s(bundle: dict[str, Any], full_path: str, missing_holes_fn) 
     t_s = (ts - ts.iloc[0]).dt.total_seconds().to_numpy(dtype=np.float64)
     dt_tot = float(t_s[-1] - t_s[0]) if len(t_s) > 1 else 0.0
     eff_hz = len(acc) / dt_tot if dt_tot > 0 else 50.0
+
+    if eff_hz < 20.0 and dt_tot > 1.0:
+        low_rn = bundle.get("low_hz_model")
+        if low_rn is None and bundle.get("model_path"):
+            mp_base = str(bundle["model_path"])
+            lpt, ljs = mp_base[:-3] + "_16hz.pt", mp_base[:-3] + "_16hz.json"
+            if os.path.exists(lpt) and os.path.exists(ljs):
+                try:
+                    with open(ljs, encoding="utf-8") as lf:
+                        lmeta = json.load(lf)
+                    lnet = _build_arch(lmeta["arch"], int(lmeta["n_channels"]), lmeta.get("model_cfg") or {})
+                    lnet.load_state_dict(torch.load(lpt, map_location=runner.device, weights_only=False))
+                    lnet.to(runner.device).eval()
+                    low_rn = M2M16sRunner([(lnet, 1.0)], runner.device, lmeta)
+                    bundle["low_hz_model"] = low_rn
+                except Exception:
+                    low_rn = None
+        if low_rn is not None:
+            runner = low_rn
 
     if eff_hz < 38.0 and dt_tot > 1.0:
         acc_50 = downsample(acc, eff_hz, 50.0, method="poly")
